@@ -16,6 +16,7 @@ export function AppHeader({ ctx }: { ctx: AppContext }) {
         </Link>
         <nav className="flex flex-wrap gap-4 text-sm">
           <Link href="/" className="hover:underline">Início</Link>
+          {ctx.activeOrg && <Link href="/profissionais" className="hover:underline">Profissionais</Link>}
           <Link href="/organizacoes" className="hover:underline">Organizações</Link>
           {isAdmin && <Link href="/configuracoes" className="hover:underline">Configurações</Link>}
           <Link href="/conta" className="hover:underline">Minha conta</Link>

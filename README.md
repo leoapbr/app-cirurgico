@@ -26,7 +26,7 @@ npm run build && npm run check:secrets
 ## Andamento por fatia (PRD item 13.1)
 
 - [x] A — Auth e tenancy: ver [docs/fatia-a.md](docs/fatia-a.md)
-- [ ] B — Profissionais
+- [x] B — Profissionais: ver [docs/fatia-b.md](docs/fatia-b.md)
 - [ ] C — Pacientes
 - [ ] D — Cirurgias
 - [ ] E — Equipe e agenda

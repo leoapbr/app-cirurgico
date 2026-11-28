@@ -10,6 +10,7 @@ import { requireContext } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
 import { changePassword, grantOwnDelegation, revokeDelegation, updateProfile } from "./actions";
+import { ProfessionalSection } from "./professional-section";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
@@ -20,8 +21,9 @@ type DelegationRow = {
   doctor: { full_name: string | null; email: string } | null;
 };
 
-export default async function ContaPage() {
+export default async function ContaPage({ searchParams }: PageProps<"/conta">) {
   const ctx = await requireContext("/conta");
+  const sp = await searchParams;
   const supabase = await createClient();
   const orgId = ctx.activeOrg?.organization_id;
   const isDoctor = ctx.roles.includes("medico");
@@ -94,6 +96,8 @@ export default async function ContaPage() {
           </ActionForm>
         </CardContent>
       </Card>
+
+      <ProfessionalSection justLinked={sp.vinculado === "1"} />
 
       {(isDoctor || isSecretary) && (
         <Card className="lg:col-span-2" id="delegacoes">
