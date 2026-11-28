@@ -26,3 +26,19 @@ export async function canManageProfessionals(
     .limit(1);
   return Boolean(data?.length);
 }
+
+export type DoctorOption = { doctor_id: string; full_name: string; can_write: boolean };
+
+/**
+ * Médicos cujos pacientes a pessoa vê na organização ativa: ela mesma (se for médica)
+ * e quem a delegou. `can_write` = pode cadastrar e editar (delegação "operar").
+ * O banco aplica a mesma regra no RLS (app_private.can_act_for_doctor).
+ */
+export async function patientDoctorOptions(
+  ctx: AppContext & { activeOrg: Membership },
+  supabase: SupabaseClient,
+): Promise<DoctorOption[]> {
+  if (!ctx.roles.includes("medico") && !ctx.roles.includes("secretaria")) return [];
+  const { data } = await supabase.rpc("patient_doctor_options", { p_org: ctx.activeOrg.organization_id });
+  return (data as DoctorOption[] | null) ?? [];
+}
