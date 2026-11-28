@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
 import {
   adminGrantDelegation,
+  decidePatientErasure,
   extendInvitation,
   revokeInvitation,
   updateMember,
@@ -44,6 +45,16 @@ type Delegation = {
   secretary: { full_name: string | null; email: string } | null;
   doctor: { full_name: string | null; email: string } | null;
 };
+type ErasureRequest = {
+  id: string;
+  reason: string;
+  status: "pendente" | "executada" | "recusada";
+  requested_by: string | null;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+};
 type Audit = { id: number; action: string; resource_type: string; actor_id: string | null; created_at: string };
 
 const ACTION_LABEL: Record<string, string> = { insert: "criou", update: "alterou", delete: "removeu" };
@@ -52,6 +63,16 @@ const RESOURCE_LABEL: Record<string, string> = {
   memberships: "vínculo de membro",
   org_invitations: "convite",
   delegations: "delegação",
+  professionals: "profissional",
+  professional_specialties: "especialidade de profissional",
+  professional_invitations: "convite de profissional",
+  patient_erasure_requests: "pedido de exclusão de paciente",
+};
+
+const ERASURE_STATUS: Record<ErasureRequest["status"], { label: string; variant: "warning" | "outline" | "destructive" }> = {
+  pendente: { label: "Pendente", variant: "warning" },
+  executada: { label: "Executada", variant: "outline" },
+  recusada: { label: "Recusada", variant: "destructive" },
 };
 
 function inviteStatus(i: Invitation) {
@@ -67,7 +88,7 @@ export default async function ConfiguracoesPage() {
   const orgId = ctx.activeOrg.organization_id;
   const supabase = await createClient();
 
-  const [members, invitations, delegations, audit] = await Promise.all([
+  const [members, invitations, delegations, audit, erasures] = await Promise.all([
     supabase
       .from("memberships")
       .select("id, user_id, roles, status, profile:profiles!memberships_user_id_fkey(full_name, email)")
@@ -94,7 +115,15 @@ export default async function ConfiguracoesPage() {
       .eq("organization_id", orgId)
       .order("id", { ascending: false })
       .limit(30),
+    supabase
+      .from("patient_erasure_requests")
+      // Sem dado do paciente: só o pedido. O admin nunca lê a tabela de pacientes (S3).
+      .select("id, reason, status, requested_by, requested_at, decided_by, decided_at, decision_note")
+      .eq("organization_id", orgId)
+      .order("requested_at", { ascending: false })
+      .limit(20),
   ]);
+  const erasureRows = (erasures.data as ErasureRequest[] | null) ?? [];
 
   const memberRows = (members.data as unknown as Member[] | null) ?? [];
   const nameById = new Map(memberRows.map((m) => [m.user_id, m.profile?.full_name ?? m.profile?.email ?? "—"]));
@@ -262,6 +291,69 @@ export default async function ConfiguracoesPage() {
               </Select>
             </Field>
           </ActionForm>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Pedidos de exclusão definitiva de pacientes</CardTitle>
+          <CardDescription>
+            Pedidos do titular dos dados (LGPD, art. 18) registrados pelo médico ou pela secretária. Você decide sem ver a
+            ficha do paciente. Confira a identidade do titular fora do sistema antes de executar: a exclusão apaga o
+            paciente e os convênios e não pode ser desfeita.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {erasureRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum pedido.</p>
+          ) : (
+            <ul className="divide-y">
+              {erasureRows.map((r) => (
+                <li key={r.id} className="grid gap-3 py-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="grid gap-0.5">
+                      <p className="text-sm font-semibold">
+                        Pedido <span className="tabular">{r.id.slice(0, 8).toUpperCase()}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.requested_by ? nameById.get(r.requested_by) ?? "Ex-membro" : "—"} · {formatDateTime(r.requested_at)}
+                      </p>
+                    </div>
+                    <Badge variant={ERASURE_STATUS[r.status].variant}>{ERASURE_STATUS[r.status].label}</Badge>
+                  </div>
+                  <p className="text-sm">{r.reason}</p>
+                  {r.status !== "pendente" && (
+                    <p className="text-xs text-muted-foreground">
+                      Decidido por {r.decided_by ? nameById.get(r.decided_by) ?? "—" : "—"} em {formatDateTime(r.decided_at)}
+                      {r.decision_note ? `: ${r.decision_note}` : ""}
+                    </p>
+                  )}
+                  {r.status === "pendente" && (
+                    <div className="grid gap-4 rounded-md border bg-muted/30 p-4 sm:grid-cols-2">
+                      <ActionForm action={decidePatientErasure} submitLabel="Executar exclusão" variant="destructive" size="sm" className="gap-3">
+                        <input type="hidden" name="request_id" value={r.id} />
+                        <input type="hidden" name="execute" value="true" />
+                        <Field label="Registro da conferência (opcional)" htmlFor={`note-x-${r.id}`}>
+                          <Input id={`note-x-${r.id}`} name="note" maxLength={500} placeholder="Ex.: identidade conferida por telefone" />
+                        </Field>
+                        <label className="flex items-start gap-2 text-sm">
+                          <input type="checkbox" name="confirm" value="1" required className="mt-1" />
+                          Conferi a identidade do titular e entendo que a exclusão não pode ser desfeita.
+                        </label>
+                      </ActionForm>
+                      <ActionForm action={decidePatientErasure} submitLabel="Recusar pedido" variant="outline" size="sm" className="gap-3">
+                        <input type="hidden" name="request_id" value={r.id} />
+                        <input type="hidden" name="execute" value="false" />
+                        <Field label="Motivo da recusa" htmlFor={`note-r-${r.id}`}>
+                          <Input id={`note-r-${r.id}`} name="note" required minLength={3} maxLength={500} placeholder="Ex.: obrigação legal de guarda" />
+                        </Field>
+                      </ActionForm>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 

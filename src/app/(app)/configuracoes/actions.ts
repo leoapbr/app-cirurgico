@@ -151,3 +151,34 @@ export async function adminGrantDelegation(_: FormState, formData: FormData): Pr
   revalidatePath(PATH);
   return { success: "Delegação registrada. O médico foi avisado." };
 }
+
+/** Executa ou recusa um pedido de exclusão definitiva de paciente (S9). */
+export async function decidePatientErasure(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin(PATH);
+  const parsed = z
+    .object({
+      request_id: z.uuid(),
+      execute: z.enum(["true", "false"]),
+      note: z.string().trim().max(500, "Texto muito longo"),
+      confirm: z.string().optional(),
+    })
+    .safeParse({
+      request_id: formData.get("request_id"),
+      execute: formData.get("execute"),
+      note: formData.get("note") ?? "",
+      confirm: formData.get("confirm") ?? undefined,
+    });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const execute = parsed.data.execute === "true";
+  if (execute && parsed.data.confirm !== "1") return { error: "Confirme que conferiu a identidade do titular." };
+  if (!execute && parsed.data.note.length < 3) return { error: "Explique por que o pedido foi recusado." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("decide_patient_erasure", {
+    p_request: parsed.data.request_id,
+    p_execute: execute,
+    p_note: parsed.data.note || null,
+  });
+  if (error) return { error: friendlyError(error) };
+  revalidatePath(PATH);
+  return { success: execute ? "Paciente excluído definitivamente." : "Pedido recusado." };
+}
