@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/page-header";
+import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -11,7 +12,6 @@ import { canManageProfessionals } from "@/lib/auth/permissions";
 import {
   TEAM_ROLES,
   TEAM_ROLE_LABEL,
-  councilLabel,
   sanitizeSearch,
   type Professional,
   type Specialty,
@@ -19,6 +19,7 @@ import {
 } from "@/lib/professionals";
 import { createClient } from "@/lib/supabase/server";
 import { addMeToDirectory } from "./actions";
+import { DirectoryTable } from "./directory-table";
 
 export const metadata: Metadata = { title: "Profissionais" };
 
@@ -73,23 +74,20 @@ export default async function ProfissionaisPage({ searchParams }: PageProps<"/pr
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Profissionais</h1>
-          <p className="text-sm text-muted-foreground">
-            Diretório de {ctx.activeOrg.organization.name}. A mesma pessoa pode estar no diretório de outras organizações,
-            mas cada uma só vê o próprio cadastro.
-          </p>
-        </div>
-        {canManage && (
-          <Button asChild>
-            <Link href="/profissionais/novo">Cadastrar profissional</Link>
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Profissionais"
+        description={<>Quem trabalha com {ctx.activeOrg.organization.name} nas cirurgias. Cada organização vê só o próprio cadastro, mesmo quando a pessoa atua em várias.</>}
+        action={
+          canManage && (
+            <Button asChild>
+              <Link href="/profissionais/novo"><UserPlus aria-hidden /> Cadastrar profissional</Link>
+            </Button>
+          )
+        }
+      />
 
-      <Card>
-        <CardContent className="pt-6">
+      <div>
+        <div>
           <form className="grid gap-4 sm:grid-cols-[1fr_200px_220px_auto_auto] sm:items-end" role="search">
             <Field label="Buscar" htmlFor="q">
               <Input id="q" name="q" defaultValue={q} placeholder="Nome, e-mail ou número do registro" />
@@ -122,8 +120,8 @@ export default async function ProfissionaisPage({ searchParams }: PageProps<"/pr
               )}
             </div>
           </form>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {error && <p className="text-sm text-destructive">Não foi possível carregar o diretório.</p>}
 
@@ -141,36 +139,17 @@ export default async function ProfissionaisPage({ searchParams }: PageProps<"/pr
           </CardHeader>
         </Card>
       ) : (
-        <Card>
-          <CardContent className="pt-6">
-            <ul className="divide-y">
-              {rows.map((p) => {
-                const council = councilLabel(p);
-                const names = p.professional_specialties.map((s) => specName.get(s.specialty_id)).filter(Boolean);
-                return (
-                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <Link href={`/profissionais/${p.id}`} className="font-medium hover:underline">
-                        {p.full_name}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {[TEAM_ROLE_LABEL[p.default_role], council, names.join(", ")].filter(Boolean).join(" · ")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{[p.phone, p.email].filter(Boolean).join(" · ")}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      {p.user_id ? <Badge>Conta vinculada</Badge> : <Badge variant="outline">Sem conta</Badge>}
-                      {!p.active && <Badge variant="warning">Inativo</Badge>}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            {rows.length === 200 && (
-              <p className="pt-3 text-xs text-muted-foreground">Mostrando os 200 primeiros. Use a busca para refinar.</p>
-            )}
-          </CardContent>
-        </Card>
+        <div className="grid gap-2">
+          <DirectoryTable
+            rows={rows.map((p) => ({
+              ...p,
+              specialties: p.professional_specialties.map((sp) => specName.get(sp.specialty_id)).filter((n): n is string => Boolean(n)),
+            }))}
+          />
+          <p className="text-xs text-muted-foreground">
+            {rows.length === 200 ? "Mostrando os 200 primeiros. Use a busca para refinar." : `${rows.length} ${rows.length === 1 ? "profissional" : "profissionais"}`}
+          </p>
+        </div>
       )}
 
       {!mine && (

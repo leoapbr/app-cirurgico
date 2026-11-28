@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,9 @@ export const metadata: Metadata = { title: "Organizações" };
 export default async function OrganizacoesPage() {
   const ctx = await requireContext("/organizacoes");
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-8">
+      <PageHeader title="Organizações" description="Clínicas e grupos em que você trabalha. Os dados de cada uma ficam separados." />
+      <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Suas organizações</CardTitle>
@@ -80,6 +83,7 @@ export default async function OrganizacoesPage() {
           </ActionForm>
         </CardContent>
       </Card>
+      </div>
     </div>
   );
 }

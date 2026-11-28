@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -54,7 +55,9 @@ export default async function ContaPage({ searchParams }: PageProps<"/conta">) {
   const secs = (secretaries?.data as unknown as { user_id: string; profile: { full_name: string | null; email: string } | null }[] | null) ?? [];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-8">
+      <PageHeader title="Minha conta" description="Seus dados, segurança de acesso, perfil profissional e delegações." />
+      <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Perfil</CardTitle>
@@ -156,6 +159,7 @@ export default async function ContaPage({ searchParams }: PageProps<"/conta">) {
           </CardContent>
         </Card>
       )}
+      </div>
     </div>
   );
 }

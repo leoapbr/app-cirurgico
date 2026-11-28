@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CalendarDays, ClipboardCheck, FileCheck2, TriangleAlert, Users } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOrg } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +14,13 @@ const EMPTY_CARDS = [
   { icon: ClipboardCheck, title: "Checklist atrasado", text: "Itens de preparo com prazo vencido.", slice: "Checklist" },
   { icon: TriangleAlert, title: "Conflitos de agenda", text: "Choques de horário da equipe.", slice: "E" },
 ];
+
+/** "Dra. Helena Moraes" → "Dra. Helena"; "Paula Santos" → "Paula". */
+function greetingName(full: string | null) {
+  const parts = full?.trim().split(/\s+/) ?? [];
+  if (!parts.length) return null;
+  return /^(dra?|sra?)\.?$/i.test(parts[0]) && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0];
+}
 
 export default async function DashboardPage() {
   const ctx = await requireOrg("/");
@@ -34,30 +42,31 @@ export default async function DashboardPage() {
   const c = (counts?.data as { active_members: number; pending_invitations: number; active_delegations: number }[] | null)?.[0];
   const delegatedBy = (delegations?.data as unknown as { id: string; doctor: { full_name: string | null } | null }[] | null) ?? [];
 
+  const today = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
+
   return (
-    <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Olá, {ctx.profile.full_name ?? ctx.email}</h1>
-        <p className="text-sm text-muted-foreground">{ctx.activeOrg.organization.name}</p>
-      </div>
+    <div className="grid gap-8">
+      <PageHeader
+        title={`Olá, ${greetingName(ctx.profile.full_name) ?? ctx.email}`}
+        description={<>Hoje é {today}. Você está em <strong className="text-foreground">{ctx.activeOrg.organization.name}</strong>.</>}
+      />
 
       {isAdmin && c && (
         <section aria-labelledby="admin-counts" className="grid gap-3">
-          <h2 id="admin-counts" className="text-sm font-medium text-muted-foreground">Organização (somente contagens)</h2>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <h2 id="admin-counts" className="text-[1.0625rem] font-semibold">Organização</h2>
+          <dl className="grid divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {[
               ["Membros ativos", c.active_members],
               ["Convites pendentes", c.pending_invitations],
               ["Delegações ativas", c.active_delegations],
             ].map(([label, value]) => (
-              <Card key={label as string}>
-                <CardHeader>
-                  <CardDescription>{label}</CardDescription>
-                  <CardTitle className="text-3xl">{value}</CardTitle>
-                </CardHeader>
-              </Card>
+              <div key={label as string} className="flex items-baseline justify-between gap-3 px-5 py-4 sm:flex-col sm:items-start">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="tabular text-2xl font-bold">{value}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
+          <p className="text-xs text-muted-foreground">Como administrador você vê só contagens, nunca dados de pacientes.</p>
         </section>
       )}
 
@@ -71,9 +80,9 @@ export default async function DashboardPage() {
             {delegatedBy.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhuma delegação ativa. Peça ao médico ou ao administrador.</p>
             ) : (
-              <ul className="list-disc pl-5 text-sm">
+              <ul className="divide-y">
                 {delegatedBy.map((d) => (
-                  <li key={d.id}>{d.doctor?.full_name ?? "Médico"}</li>
+                  <li key={d.id} className="py-2 font-medium">{d.doctor?.full_name ?? "Médico"}</li>
                 ))}
               </ul>
             )}
@@ -82,23 +91,24 @@ export default async function DashboardPage() {
       )}
 
       <section aria-labelledby="ops" className="grid gap-3">
-        <h2 id="ops" className="text-sm font-medium text-muted-foreground">Painel operacional</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {EMPTY_CARDS.map(({ icon: Icon, title, text, slice }) => (
-            <Card key={title}>
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <Icon className="size-4 text-primary" aria-hidden />
-                  <CardTitle>{title}</CardTitle>
-                </div>
-                <CardDescription>{text}</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">Nada por aqui ainda. Chega na fatia {slice}.</p>
-              </CardContent>
-            </Card>
-          ))}
+        <div>
+          <h2 id="ops" className="text-[1.0625rem] font-semibold">Painel operacional</h2>
+          <p className="text-sm text-muted-foreground">O que vai aparecer aqui conforme as próximas etapas forem entregues.</p>
         </div>
+        <ul className="divide-y rounded-lg border bg-card">
+          {EMPTY_CARDS.map(({ icon: Icon, title, text, slice }) => (
+            <li key={title} className="flex items-start gap-4 px-5 py-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-primary">
+                <Icon className="size-[18px]" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">{title}</p>
+                <p className="text-sm text-muted-foreground">{text}</p>
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground" title={`Fatia ${slice} do plano`}>Em breve</span>
+            </li>
+          ))}
+        </ul>
       </section>
     </div>
   );

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { DemoBanner } from "@/components/demo-banner";
+import { PublicShell } from "@/components/team-board";
 import { Field } from "@/components/field";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,10 +20,9 @@ export default async function MfaPage({ searchParams }: PageProps<"/mfa">) {
   if (ctx.aal === "aal2") redirect(next);
 
   return (
-    <>
-      <DemoBanner />
-      <main className="flex flex-1 items-center justify-center px-4 py-12">
-        <Card className="w-full max-w-sm">
+    <PublicShell>
+      <div>
+        <Card>
           <CardHeader>
             <CardTitle>Verificação em duas etapas</CardTitle>
             <CardDescription>
@@ -50,7 +49,7 @@ export default async function MfaPage({ searchParams }: PageProps<"/mfa">) {
             </form>
           </CardContent>
         </Card>
-      </main>
-    </>
+      </div>
+    </PublicShell>
   );
 }

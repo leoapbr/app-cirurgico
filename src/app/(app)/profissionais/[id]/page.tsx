@@ -18,6 +18,7 @@ import {
   updateProfessional,
 } from "../actions";
 import { InviteLink } from "../../configuracoes/invite-link";
+import { Initials } from "../directory-table";
 import { ProfessionalFields } from "../professional-fields";
 
 export const metadata: Metadata = { title: "Profissional" };
@@ -84,16 +85,21 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
       <Link href="/profissionais" className="text-sm text-muted-foreground hover:underline">← Profissionais</Link>
       {sp.criado === "1" && <Alert variant="success">Profissional cadastrado.</Alert>}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">{prof.full_name}</h1>
-          <p className="text-sm text-muted-foreground">
-            {[TEAM_ROLE_LABEL[prof.default_role], council, specNames.join(", ")].filter(Boolean).join(" · ")}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-6">
+        <div className="flex items-center gap-4">
+          <Initials name={prof.full_name} className="size-14 text-lg" />
+          <div className="grid gap-1">
+            <h1 className="text-[1.75rem] font-bold leading-tight">{prof.full_name}</h1>
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-[0.9375rem] text-muted-foreground">
+              <span>{TEAM_ROLE_LABEL[prof.default_role]}</span>
+              {council && <span className="tabular">{council}</span>}
+              {specNames.length > 0 && <span>{specNames.join(", ")}</span>}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {linked ? <Badge>Conta vinculada</Badge> : <Badge variant="outline">Sem conta</Badge>}
-          {!prof.active && <Badge variant="warning">Inativo</Badge>}
+          {linked ? <Badge variant="success">Conta vinculada</Badge> : <Badge variant="secondary">Sem conta</Badge>}
+          {!prof.active && <Badge variant="outline">Inativo</Badge>}
         </div>
       </div>
 

@@ -19,7 +19,7 @@ export default async function NovoProfissionalPage() {
   const { data } = await supabase.from("specialties").select("id, name, kind").eq("active", true).order("name");
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-4">
+    <div className="grid max-w-3xl gap-4">
       <Link href="/profissionais" className="text-sm text-muted-foreground hover:underline">← Profissionais</Link>
       <Card>
         <CardHeader>

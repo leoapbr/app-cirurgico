@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -103,13 +104,10 @@ export default async function ConfiguracoesPage() {
 
   return (
     <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Configurações</h1>
-        <p className="text-sm text-muted-foreground">
-          Administração de {ctx.activeOrg.organization.name}. Como administrador você vê usuários, permissões e contagens,
-          nunca dados de pacientes.
-        </p>
-      </div>
+      <PageHeader
+        title="Configurações"
+        description={<>Administração de {ctx.activeOrg.organization.name}. Como administrador você vê usuários, permissões e contagens, nunca dados de pacientes.</>}
+      />
 
       <Card>
         <CardHeader>

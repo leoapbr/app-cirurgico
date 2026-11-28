@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
-import { DemoBanner } from "@/components/demo-banner";
+import { PublicShell } from "@/components/team-board";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,10 +43,9 @@ export default async function ConviteProfissionalPage({ params }: PageProps<"/co
   const here = `/convite/profissional/${encodeURIComponent(token)}`;
 
   return (
-    <>
-      <DemoBanner />
-      <main className="flex flex-1 items-center justify-center px-4 py-12">
-        <Card className="w-full max-w-md">
+    <PublicShell>
+      <div>
+        <Card>
           <CardHeader>
             <CardTitle>Cadastro de profissional</CardTitle>
             {invite && (
@@ -105,7 +104,7 @@ export default async function ConviteProfissionalPage({ params }: PageProps<"/co
             )}
           </CardContent>
         </Card>
-      </main>
-    </>
+      </div>
+    </PublicShell>
   );
 }
