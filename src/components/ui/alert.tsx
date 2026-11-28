@@ -11,8 +11,8 @@ export function Alert({
       role={variant === "destructive" ? "alert" : "status"}
       className={cn(
         "rounded-md border px-4 py-3 text-sm",
-        variant === "destructive" && "border-destructive/40 bg-destructive/10 text-destructive",
-        variant === "success" && "border-primary/30 bg-primary/10",
+        variant === "destructive" && "border-destructive/30 bg-destructive-soft text-destructive",
+        variant === "success" && "border-primary/25 bg-success-soft text-foreground",
         className,
       )}
       {...props}

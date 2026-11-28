@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireContext, requireOrg } from "@/lib/auth/dal";
 import { friendlyError, type FormState } from "@/lib/form-state";
+import { councilSchema, nameSchema, phoneSchema, specialtyIdsSchema } from "@/lib/professionals";
 
 export async function updateProfile(_: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireContext("/conta");
@@ -73,4 +74,74 @@ export async function revokeDelegation(_: FormState, formData: FormData): Promis
   revalidatePath("/conta");
   revalidatePath("/configuracoes");
   return { success: "Delegação revogada." };
+}
+
+/**
+ * O próprio profissional mantém nome, registro, telefone e especialidades; a
+ * mudança vale em todos os cadastros vinculados à conta (todas as organizações).
+ */
+export async function updateMyProfessionalProfile(_: FormState, formData: FormData): Promise<FormState> {
+  await requireContext("/conta");
+  const parsed = z
+    .object({ full_name: nameSchema, phone: phoneSchema, specialty_ids: specialtyIdsSchema })
+    .and(councilSchema)
+    .safeParse({
+      full_name: formData.get("full_name"),
+      phone: formData.get("phone") ?? "",
+      specialty_ids: formData.getAll("specialty_ids"),
+      council_type: formData.get("council_type") ?? "",
+      council_number: formData.get("council_number") ?? "",
+      council_state: formData.get("council_state") ?? "",
+    });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_my_professional_profile", {
+    p_full_name: parsed.data.full_name,
+    p_phone: parsed.data.phone,
+    p_council_type: parsed.data.council_type,
+    p_council_number: parsed.data.council_number,
+    p_council_state: parsed.data.council_state,
+    p_specialty_ids: parsed.data.specialty_ids,
+  });
+  if (error) {
+    if (error.code === "23505") {
+      return { error: "Uma das organizações já tem outro cadastro com este registro. Peça a ela para desativar o duplicado." };
+    }
+    return { error: friendlyError(error) };
+  }
+  revalidatePath("/conta");
+  return { success: `Dados profissionais salvos em ${data} ${data === 1 ? "organização" : "organizações"}.` };
+}
+
+export async function unlinkMyProfessional(_: FormState, formData: FormData): Promise<FormState> {
+  await requireContext("/conta");
+  const parsed = z.uuid().safeParse(formData.get("professional_id"));
+  if (!parsed.success) return { error: "Cadastro inválido." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("unlink_my_professional", { p_professional: parsed.data });
+  if (error || !data) return { error: friendlyError(error, "Cadastro não encontrado.") };
+  revalidatePath("/conta");
+  return { success: "Vínculo desfeito. A organização mantém o cadastro, sem ligação com sua conta." };
+}
+
+export async function acceptMyProfessionalInvitation(_: FormState, formData: FormData): Promise<FormState> {
+  await requireContext("/conta");
+  const parsed = z.uuid().safeParse(formData.get("invitation_id"));
+  if (!parsed.success) return { error: "Convite inválido." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("accept_my_professional_invitation", { p_invitation: parsed.data });
+  if (error) return { error: friendlyError(error, "Convite inválido ou expirado.") };
+  revalidatePath("/conta");
+  return { success: "Conta vinculada." };
+}
+
+export async function declineMyProfessionalInvitation(_: FormState, formData: FormData): Promise<FormState> {
+  await requireContext("/conta");
+  const parsed = z.uuid().safeParse(formData.get("invitation_id"));
+  if (!parsed.success) return { error: "Convite inválido." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("decline_my_professional_invitation", { p_invitation: parsed.data });
+  if (error || !data) return { error: "Este convite não está mais disponível." };
+  revalidatePath("/conta");
+  return { success: "Convite recusado." };
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import { requireContext } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
 import { changePassword, grantOwnDelegation, revokeDelegation, updateProfile } from "./actions";
+import { ProfessionalSection } from "./professional-section";
 
 export const metadata: Metadata = { title: "Minha conta" };
 
@@ -20,8 +22,9 @@ type DelegationRow = {
   doctor: { full_name: string | null; email: string } | null;
 };
 
-export default async function ContaPage() {
+export default async function ContaPage({ searchParams }: PageProps<"/conta">) {
   const ctx = await requireContext("/conta");
+  const sp = await searchParams;
   const supabase = await createClient();
   const orgId = ctx.activeOrg?.organization_id;
   const isDoctor = ctx.roles.includes("medico");
@@ -52,7 +55,9 @@ export default async function ContaPage() {
   const secs = (secretaries?.data as unknown as { user_id: string; profile: { full_name: string | null; email: string } | null }[] | null) ?? [];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid gap-8">
+      <PageHeader title="Minha conta" description="Seus dados, segurança de acesso, perfil profissional e delegações." />
+      <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Perfil</CardTitle>
@@ -94,6 +99,8 @@ export default async function ContaPage() {
           </ActionForm>
         </CardContent>
       </Card>
+
+      <ProfessionalSection justLinked={sp.vinculado === "1"} />
 
       {(isDoctor || isSecretary) && (
         <Card className="lg:col-span-2" id="delegacoes">
@@ -152,6 +159,7 @@ export default async function ContaPage() {
           </CardContent>
         </Card>
       )}
+      </div>
     </div>
   );
 }
