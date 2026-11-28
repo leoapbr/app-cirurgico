@@ -1,14 +1,18 @@
+import Link from "next/link";
 import type { Metadata } from "next";
-import { CalendarDays, ClipboardCheck, FileCheck2, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, TriangleAlert, Users } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOrg } from "@/lib/auth/dal";
+import { patientDoctorOptions } from "@/lib/auth/permissions";
+import { displayName } from "@/lib/patients";
 import { createClient } from "@/lib/supabase/server";
+import { dayKeySP, formatTimeSP, todaySP, weekdayLabel } from "@/lib/surgeries";
 
 export const metadata: Metadata = { title: "Início" };
 
 const EMPTY_CARDS = [
-  { icon: CalendarDays, title: "Próximas cirurgias", text: "As cirurgias agendadas aparecerão aqui.", slice: "D" },
   { icon: Users, title: "Equipe e convites", text: "Recusas e convites pendentes da equipe.", slice: "E" },
   { icon: FileCheck2, title: "Autorizações", text: "Pedidos de autorização em andamento.", slice: "F" },
   { icon: ClipboardCheck, title: "Checklist atrasado", text: "Itens de preparo com prazo vencido.", slice: "Checklist" },
@@ -28,7 +32,8 @@ export default async function DashboardPage() {
   const isAdmin = ctx.roles.includes("admin");
   const isSecretary = ctx.roles.includes("secretaria");
 
-  const [counts, delegations] = await Promise.all([
+  const doctors = await patientDoctorOptions(ctx, supabase);
+  const [counts, delegations, upcoming, drafts] = await Promise.all([
     isAdmin ? supabase.rpc("org_admin_counts", { p_org: ctx.activeOrg.organization_id }) : Promise.resolve(null),
     isSecretary
       ? supabase
@@ -38,17 +43,46 @@ export default async function DashboardPage() {
           .eq("secretary_user_id", ctx.userId)
           .is("revoked_at", null)
       : Promise.resolve(null),
+    doctors.length
+      ? supabase
+          .from("surgeries")
+          .select("id, code, scheduled_start, patient:patients(full_name, social_name), hospital:hospitals(name), procs:surgery_procedures(description, is_primary)")
+          .eq("organization_id", ctx.activeOrg.organization_id)
+          .eq("status", "agendada")
+          .gte("scheduled_start", new Date().toISOString())
+          .order("scheduled_start")
+          .limit(6)
+      : Promise.resolve(null),
+    doctors.length
+      ? supabase
+          .from("surgeries")
+          .select("id", { count: "exact", head: true })
+          .eq("organization_id", ctx.activeOrg.organization_id)
+          .eq("status", "rascunho")
+      : Promise.resolve(null),
   ]);
+  type Upcoming = {
+    id: string;
+    code: string;
+    scheduled_start: string;
+    patient: { full_name: string; social_name: string | null } | null;
+    hospital: { name: string } | null;
+    procs: { description: string; is_primary: boolean }[];
+  };
+  const next = (upcoming?.data as unknown as Upcoming[] | null) ?? [];
+  const draftCount = drafts?.count ?? 0;
+  const canWrite = doctors.some((d) => d.can_write);
+  const today = todaySP();
   const c = (counts?.data as { active_members: number; pending_invitations: number; active_delegations: number }[] | null)?.[0];
   const delegatedBy = (delegations?.data as unknown as { id: string; doctor: { full_name: string | null } | null }[] | null) ?? [];
 
-  const today = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
 
   return (
     <div className="grid gap-8">
       <PageHeader
         title={`Olá, ${greetingName(ctx.profile.full_name) ?? ctx.email}`}
-        description={<>Hoje é {today}. Você está em <strong className="text-foreground">{ctx.activeOrg.organization.name}</strong>.</>}
+        description={<>Hoje é {todayLabel}. Você está em <strong className="text-foreground">{ctx.activeOrg.organization.name}</strong>.</>}
       />
 
       {isAdmin && c && (
@@ -88,6 +122,51 @@ export default async function DashboardPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {doctors.length > 0 && (
+        <section aria-labelledby="next" className="grid gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="next" className="text-[1.0625rem] font-semibold">Próximas cirurgias</h2>
+              {draftCount > 0 && (
+                <p className="text-sm text-warning-foreground">
+                  {draftCount === 1 ? "1 rascunho ainda não agendado." : `${draftCount} rascunhos ainda não agendados.`}{" "}
+                  <Link href="/agenda?situacao=rascunho" className="font-semibold underline-offset-4 hover:underline">Ver rascunhos</Link>
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button asChild variant="outline" size="sm"><Link href="/agenda">Agenda completa <ArrowRight aria-hidden /></Link></Button>
+              {canWrite && <Button asChild size="sm"><Link href="/cirurgias/nova"><CalendarPlus aria-hidden /> Nova cirurgia</Link></Button>}
+            </div>
+          </div>
+          {next.length === 0 ? (
+            <p className="rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">Nenhuma cirurgia agendada daqui para a frente.</p>
+          ) : (
+            <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+              {next.map((r) => {
+                const d = dayKeySP(r.scheduled_start);
+                return (
+                  <li key={r.id} className="relative grid gap-x-4 gap-y-0.5 px-5 py-3 hover:bg-muted/50 sm:grid-cols-[170px_minmax(0,1fr)_auto] sm:items-center">
+                    <p className="tabular text-sm">
+                      <span className="font-semibold">{d === today ? "Hoje" : weekdayLabel(d, "short")}</span> · {formatTimeSP(r.scheduled_start)}
+                    </p>
+                    <div className="min-w-0">
+                      <Link href={`/cirurgias/${r.id}`} className="font-semibold after:absolute after:inset-0 hover:text-primary">
+                        {r.patient ? displayName(r.patient) : "Paciente"}
+                      </Link>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {(r.procs.find((p) => p.is_primary) ?? r.procs[0])?.description} · {r.hospital?.name}
+                      </p>
+                    </div>
+                    <span className="tabular text-xs text-muted-foreground">{r.code}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       )}
 
       <section aria-labelledby="ops" className="grid gap-3">

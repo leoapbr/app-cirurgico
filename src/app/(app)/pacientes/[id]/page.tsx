@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CalendarDays, ShieldCheck } from "lucide-react";
+import { CalendarDays, CalendarPlus, ShieldCheck } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireOrg } from "@/lib/auth/dal";
@@ -21,9 +22,11 @@ import {
   type PatientInsurance,
 } from "@/lib/patients";
 import { createClient } from "@/lib/supabase/server";
+import { formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
 import { cn, formatDateTime } from "@/lib/utils";
 import { addInsurance, requestErasure, setInsuranceActive, setPatientActive, updatePatient } from "../actions";
 import { Initials } from "../../profissionais/directory-table";
+import { StatusBadge } from "../../cirurgias/surgery-ui";
 import { InsuranceFields, PatientFields, textareaClass, type PlanOption } from "../patient-fields";
 
 export const metadata: Metadata = { title: "Paciente" };
@@ -57,7 +60,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
   const patient = (data as Patient[] | null)?.[0];
   if (!patient || patient.organization_id !== ctx.activeOrg.organization_id) notFound();
 
-  const [doctors, { data: insData }, { data: planData }, { data: reqData }] = await Promise.all([
+  const [doctors, { data: insData }, { data: planData }, { data: reqData }, { data: surgData }] = await Promise.all([
     patientDoctorOptions(ctx, supabase),
     supabase
       .from("patient_insurances")
@@ -72,7 +75,16 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
       .eq("patient_id", patient.id)
       .order("requested_at", { ascending: false })
       .limit(5),
+    supabase
+      .from("surgeries")
+      .select("id, code, status, scheduled_start, procs:surgery_procedures(description, is_primary)")
+      .eq("patient_id", patient.id)
+      .order("scheduled_start", { ascending: false, nullsFirst: true })
+      .limit(20),
   ]);
+  const surgeries =
+    (surgData as unknown as { id: string; code: string; status: SurgeryStatus; scheduled_start: string | null; procs: { description: string; is_primary: boolean }[] }[] | null) ?? [];
+  const canCreateSurgery = patient.active && doctors.some((d) => d.can_write);
   const doctor = doctors.find((d) => d.doctor_id === patient.responsible_doctor_id);
   const canWrite = Boolean(doctor?.can_write);
   const insurances = (insData as unknown as PatientInsurance[] | null) ?? [];
@@ -102,7 +114,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-[0.9375rem] text-muted-foreground">
               {patient.social_name && <span>Registro: {patient.full_name}</span>}
               <span className="tabular">{formatDate(patient.birth_date)} · {ageLabel(patient.birth_date)}</span>
-              <span>Responsável: {doctor?.full_name ?? "—"}</span>
+              <span>Responsável: {doctor?.full_name ?? "outro médico da organização"}</span>
             </p>
           </div>
         </div>
@@ -216,9 +228,35 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
               <CalendarDays className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
               <div className="grid gap-1">
                 <CardTitle>Cirurgias</CardTitle>
-                <CardDescription>As cirurgias deste paciente aparecem aqui a partir da próxima etapa (fatia D).</CardDescription>
+                <CardDescription>
+                  {surgeries.length ? "As que você acompanha." : "Nenhuma cirurgia que você acompanhe."}
+                </CardDescription>
               </div>
             </CardHeader>
+            <CardContent className="grid gap-3">
+              {surgeries.length > 0 && (
+                <ul className="divide-y rounded-md border">
+                  {surgeries.map((s) => (
+                    <li key={s.id} className="relative grid gap-0.5 px-3 py-2.5 hover:bg-muted/50">
+                      <div className="flex items-center justify-between gap-2">
+                        <Link href={`/cirurgias/${s.id}`} className="tabular text-sm font-semibold after:absolute after:inset-0 hover:text-primary">
+                          {s.scheduled_start ? formatDateTimeSP(s.scheduled_start) : "Sem data"}
+                        </Link>
+                        <StatusBadge status={s.status} />
+                      </div>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {(s.procs.find((p) => p.is_primary) ?? s.procs[0])?.description ?? "Procedimento a definir"} · {s.code}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canCreateSurgery && (
+                <Button asChild variant="outline" size="sm" className="justify-self-start">
+                  <Link href={`/cirurgias/nova?paciente=${patient.id}`}><CalendarPlus aria-hidden /> Nova cirurgia</Link>
+                </Button>
+              )}
+            </CardContent>
           </Card>
 
           {canWrite && (
