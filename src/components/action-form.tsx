@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import type { FormState } from "@/lib/form-state";
@@ -35,12 +35,22 @@ export function ActionForm({
   const [state, formAction, pending] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
 
+  // Limpa o formulário só quando deu certo. Com <form action={...}> o React limpava
+  // sempre, inclusive quando a ação devolvia erro, e a pessoa perdia o que digitou.
+  // resetOnSuccess fica para compatibilidade: o sucesso sempre limpa, como antes.
   useEffect(() => {
-    if (resetOnSuccess && state?.success) ref.current?.reset();
+    if (state?.success) ref.current?.reset();
   }, [state, resetOnSuccess]);
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const formData = new FormData(event.currentTarget, submitter);
+    startTransition(() => formAction(formData));
+  }
+
   return (
-    <form ref={ref} action={formAction} className={cn(inline ? "inline-flex items-center gap-2" : "grid gap-4", className)}>
+    <form ref={ref} onSubmit={handleSubmit} className={cn(inline ? "inline-flex items-center gap-2" : "grid gap-4", className)}>
       {children}
       {!inline && state?.error && <Alert variant="destructive">{state.error}</Alert>}
       {!inline && state?.success && (
