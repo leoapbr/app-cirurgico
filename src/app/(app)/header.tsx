@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
+import { Building2, CalendarCheck, CalendarDays, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { BrandName } from "@/components/brand";
 import { Select } from "@/components/ui/input";
@@ -18,6 +18,7 @@ function Nav({ ctx }: { ctx: AppContext }) {
           <NavLink href="/pacientes"><UsersRound aria-hidden /> Pacientes</NavLink>
         </>
       )}
+      <NavLink href="/minhas-participacoes"><CalendarCheck aria-hidden /> Minhas participações</NavLink>
       {ctx.activeOrg && <NavLink href="/profissionais"><Stethoscope aria-hidden /> Profissionais</NavLink>}
       {ctx.activeOrg && (ctx.roles.includes("medico") || ctx.roles.includes("secretaria") || isAdmin) && (
         <NavLink href="/catalogos"><LibraryBig aria-hidden /> Hospitais e procedimentos</NavLink>

@@ -54,10 +54,10 @@ export default async function LocalPage({ params }: PageProps<"/cirurgias/[id]/l
         </CardHeader>
         <CardContent className="grid gap-5">
           <Warnings warnings={warnings} />
-          <ActionForm action={saveSchedule} submitLabel={draft ? "Salvar e revisar" : "Salvar alterações"} pendingLabel="Salvando…">
+          <ActionForm action={saveSchedule} submitLabel={draft ? "Salvar e seguir para a equipe" : "Salvar alterações"} pendingLabel="Salvando…">
             <input type="hidden" name="surgery_id" value={b.surgery.id} />
             <input type="hidden" name="version" value={b.surgery.version} />
-            {draft && <input type="hidden" name="next" value={`/cirurgias/${b.surgery.id}/revisao`} />}
+            {draft && <input type="hidden" name="next" value={`/cirurgias/${b.surgery.id}/equipe`} />}
             <Field label="Hospital" htmlFor="hospital_id">
               <Select id="hospital_id" name="hospital_id" defaultValue={b.surgery.hospital_id ?? ""} required={!draft}>
                 <option value="">{draft ? "A definir" : "Escolha…"}</option>

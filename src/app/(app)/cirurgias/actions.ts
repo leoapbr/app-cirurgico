@@ -6,9 +6,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/auth/dal";
 import { friendlyError, type FormState } from "@/lib/form-state";
-import { sendMail } from "@/lib/mail";
-import { siteUrl } from "@/lib/site-url";
 import { LATERALITIES, cancelSchema, performSchema, scheduleSchema, toTimestamp } from "@/lib/surgeries";
+import { sendCancellationNotices, sendTeamInvites, syncMyCalendarLater } from "./team-invites";
 
 // Toda ação roda com a sessão da pessoa: o RLS e os gatilhos do banco decidem
 // quem pode e o que é válido (médico responsável ou secretária "operar").
@@ -163,7 +162,7 @@ export async function removeSurgeryProcedure(_: FormState, formData: FormData): 
 
 /** Etapa 3: hospital, data/hora, duração e observações. Em cirurgia agendada, é reagendar. */
 export async function saveSchedule(_: FormState, formData: FormData): Promise<FormState> {
-  await requireOrg(PATH);
+  const ctx = await requireOrg(PATH);
   const idv = readIdVersion(formData);
   if (!idv.success) return { error: "Pedido inválido." };
   const parsed = scheduleSchema.safeParse({
@@ -174,29 +173,46 @@ export async function saveSchedule(_: FormState, formData: FormData): Promise<Fo
     admin_notes: formData.get("admin_notes") ?? "",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const supabase = await createClient();
+  const { data: before } = await supabase.from("surgeries").select("status, scheduled_start, hospital_id").eq("id", idv.data.surgery_id).maybeSingle();
   const err = await versionedUpdate(idv.data.surgery_id, idv.data.version, parsed.data);
   if (err) return { error: err };
+  // Reagendou (data ou hospital): a equipe recebe o convite de novo para reconfirmar.
+  const prev = before as { status: string; scheduled_start: string | null; hospital_id: string | null } | null;
+  let note = "Hospital e horário salvos.";
+  if (
+    prev?.status === "agendada" &&
+    (prev.hospital_id !== parsed.data.hospital_id ||
+      (prev.scheduled_start && parsed.data.scheduled_start && new Date(prev.scheduled_start).getTime() !== new Date(parsed.data.scheduled_start).getTime()))
+  ) {
+    const run = await sendTeamInvites(supabase, idv.data.surgery_id, "pendentes");
+    if (run.sent) note = `Reagendada. ${run.sent === 1 ? "1 profissional recebeu" : `${run.sent} profissionais receberam`} o pedido de reconfirmação.`;
+    await syncMyCalendarLater(ctx.userId);
+  }
   refresh(idv.data.surgery_id);
   const next = String(formData.get("next") ?? "");
   if (next.startsWith(`${PATH}/`)) redirect(next);
-  return { success: "Hospital e horário salvos." };
+  return { success: note };
 }
 
 /** Etapa 4: confirma o agendamento (o banco confere hospital, data futura e procedimento). */
 export async function scheduleSurgery(_: FormState, formData: FormData): Promise<FormState> {
-  await requireOrg(PATH);
+  const ctx = await requireOrg(PATH);
   const idv = readIdVersion(formData);
   if (!idv.success) return { error: "Pedido inválido." };
   const err = await versionedUpdate(idv.data.surgery_id, idv.data.version, { status: "agendada" });
   if (err) return { error: err };
+  // Os convites da equipe montada no rascunho saem agora.
+  await sendTeamInvites(await createClient(), idv.data.surgery_id, "novos");
+  await syncMyCalendarLater(ctx.userId);
   refresh(idv.data.surgery_id);
   redirect(`${PATH}/${idv.data.surgery_id}?agendada=1`);
 }
 
 /**
  * Cancela com motivo, nota justificativa e previsão de nova data (opcional).
- * A secretária cancela sem aprovação; o médico responsável recebe o aviso (S2).
- * A equipe passa a ser avisada na fatia E. O e-mail não leva dado da paciente.
+ * A secretária cancela sem aprovação; o médico responsável e a equipe avisada
+ * recebem o aviso com a nota e a previsão (S2). O e-mail não leva dado da paciente.
  */
 export async function cancelSurgery(_: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireOrg(PATH);
@@ -211,28 +227,15 @@ export async function cancelSurgery(_: FormState, formData: FormData): Promise<F
   const err = await versionedUpdate(idv.data.surgery_id, idv.data.version, { status: "cancelada", ...parsed.data });
   if (err) return { error: err };
 
-  const supabase = await createClient();
-  const { data: s } = await supabase
-    .from("surgeries")
-    .select("code, responsible_doctor_id, doctor:profiles!surgeries_responsible_doctor_id_fkey(email)")
-    .eq("id", idv.data.surgery_id)
-    .single();
-  const doctor = s as unknown as { code: string; responsible_doctor_id: string; doctor: { email: string } | null } | null;
-  if (doctor && doctor.responsible_doctor_id !== ctx.userId && doctor.doctor?.email) {
-    const base = await siteUrl();
-    await sendMail({
-      to: doctor.doctor.email,
-      subject: `Cirurgia ${doctor.code} cancelada`,
-      text: `A cirurgia ${doctor.code} foi cancelada por ${ctx.profile.full_name ?? ctx.email}.\n\nMotivo, nota justificativa e previsão de nova data: ${base}${PATH}/${idv.data.surgery_id}\n\nO acesso exige login.`,
-    });
-  }
+  await sendCancellationNotices(await createClient(), idv.data.surgery_id, { id: ctx.userId, name: ctx.profile.full_name ?? ctx.email });
+  await syncMyCalendarLater(ctx.userId);
   refresh(idv.data.surgery_id);
   return { success: "Cirurgia cancelada. O histórico guarda o motivo e a nota." };
 }
 
-/** Registro simples da realização (data efetiva). Equipe presente entra na fatia E. */
+/** Registro simples da realização (data efetiva), só depois do horário marcado. */
 export async function performSurgery(_: FormState, formData: FormData): Promise<FormState> {
-  await requireOrg(PATH);
+  const ctx = await requireOrg(PATH);
   const idv = readIdVersion(formData);
   if (!idv.success) return { error: "Pedido inválido." };
   const parsed = performSchema.safeParse({
@@ -247,6 +250,7 @@ export async function performSurgery(_: FormState, formData: FormData): Promise<
     performed_note: parsed.data.performed_note,
   });
   if (err) return { error: err };
+  await syncMyCalendarLater(ctx.userId);
   refresh(idv.data.surgery_id);
   return { success: "Realização registrada." };
 }

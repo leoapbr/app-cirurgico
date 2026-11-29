@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Ban, ClipboardCheck, FileText, History, Lock, Pencil, Users } from "lucide-react";
+import { ArrowRight, Ban, ClipboardCheck, FileText, History, Lock, Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Alert } from "@/components/ui/alert";
@@ -18,22 +18,26 @@ import {
   LATERALITY_LABEL,
   formatDateTimeSP,
   formatEventValue,
+  hasStarted,
   isOpen,
   missingToSchedule,
   toInputParts,
   todaySP,
   type SurgeryEvent,
 } from "@/lib/surgeries";
+import { TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import { textareaClass } from "../../pacientes/patient-fields";
 import { cancelSurgery, performSurgery } from "../actions";
-import { loadSurgery, loadWarnings, type SurgeryBundle } from "../data";
+import { loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
+import { TeamChips, TeamPanel } from "../team-panel";
 import { SurgeryHeader, Warnings } from "../surgery-ui";
 
 export const metadata: Metadata = { title: "Cirurgia" };
 
 const TABS = [
   { key: "resumo", label: "Resumo" },
+  { key: "equipe", label: "Equipe" },
   { key: "paciente", label: "Paciente" },
   { key: "historico", label: "Histórico" },
 ] as const;
@@ -41,7 +45,6 @@ type Tab = (typeof TABS)[number]["key"];
 
 // Abas que chegam nas próximas fatias (mapa de telas, tela 9).
 const LATER = [
-  { icon: Users, label: "Equipe", slice: "convites e confirmações" },
   { icon: FileText, label: "Convênio e TUSS", slice: "autorização do convênio" },
   { icon: ClipboardCheck, label: "Checklist", slice: "checklist pré-operatório" },
 ];
@@ -93,6 +96,7 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
       </nav>
 
       {tab === "resumo" && <Resumo b={b} />}
+      {tab === "equipe" && <TeamPanel b={b} team={await loadTeam(b)} />}
       {tab === "paciente" && <Paciente b={b} />}
       {tab === "historico" && <Historico b={b} />}
     </div>
@@ -104,8 +108,9 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
   const warnings = await loadWarnings(b);
   const missing = s.status === "rascunho" ? missingToSchedule(s, b.procedures.length, b.patient?.active ?? false) : [];
   const open = isOpen(s.status);
-  // Registrar realização a partir do dia da cirurgia.
-  const canPerform = b.canWrite && s.status === "agendada" && s.scheduled_start && toInputParts(s.scheduled_start).date <= todaySP();
+  // Registrar realização só depois do horário marcado (o banco confere o mesmo).
+  const canPerform = b.canWrite && s.status === "agendada" && hasStarted(s.scheduled_start);
+  const team = isOpen(s.status) ? await loadTeam(b) : null;
   const now = toInputParts(new Date().toISOString());
 
   return (
@@ -200,6 +205,33 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
       </div>
 
       <div className="grid content-start gap-6">
+        {team && (
+          <Card>
+            <CardHeader className="gap-2">
+              <CardTitle>Equipe</CardTitle>
+              <TeamChips team={team} />
+            </CardHeader>
+            <CardContent className="grid gap-3 text-sm">
+              {team.members.filter((m) => ["pendente", "aceito", "recusado"].includes(m.status)).length === 0 ? (
+                <p className="text-muted-foreground">Ninguém na equipe ainda.</p>
+              ) : (
+                <ul className="grid gap-1.5">
+                  {team.members
+                    .filter((m) => ["pendente", "aceito", "recusado"].includes(m.status))
+                    .map((m) => (
+                      <li key={m.id} className="flex justify-between gap-2">
+                        <span className="min-w-0 truncate">{m.professional?.full_name}</span>
+                        <span className="shrink-0 text-muted-foreground">{TEAM_ROLE_LABEL[m.role]}</span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              <Link href={`/cirurgias/${s.id}?aba=equipe`} className="font-semibold text-primary hover:underline">
+                {b.canWrite ? "Montar e acompanhar a equipe" : "Ver equipe"}
+              </Link>
+            </CardContent>
+          </Card>
+        )}
         {!b.canWrite && (
           <p className="rounded-md border bg-card px-4 py-3 text-sm text-muted-foreground">
             Você vê esta cirurgia só para consulta. Quem altera é o médico responsável ou a secretária com delegação para operar.
@@ -209,7 +241,7 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
           <Card>
             <CardHeader>
               <CardTitle>Registrar realização</CardTitle>
-              <CardDescription>Data efetiva. A equipe presente e os procedimentos realizados entram nas próximas etapas.</CardDescription>
+              <CardDescription>Data efetiva, a partir do horário marcado. Os procedimentos realizados entram numa próxima etapa.</CardDescription>
             </CardHeader>
             <CardContent>
               <ActionForm action={performSurgery} submitLabel="Registrar realização" pendingLabel="Registrando…">
@@ -325,20 +357,31 @@ async function Historico({ b }: { b: SurgeryBundle }) {
       </CardHeader>
       <CardContent>
         <ol className="relative grid gap-5 border-l pl-5">
-          {events.map((e) => (
-            <li key={e.id} className="relative">
-              <span aria-hidden className="absolute -left-[1.6875rem] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />
-              <p className="flex flex-wrap items-baseline gap-x-2 text-[0.9375rem]">
-                <span className="font-semibold">{EVENT_LABEL[e.kind] ?? e.kind}</span>
-                <time className="text-sm text-muted-foreground" dateTime={e.created_at}>{formatDateTimeSP(e.created_at)}</time>
-              </p>
-              <p className="text-sm text-muted-foreground">por {e.actor_id ? (names.get(e.actor_id) ?? "pessoa sem acesso a esta organização") : "sistema"}</p>
-              {e.note && <p className="mt-1 text-sm">{e.note}</p>}
-              {e.changes.length > 0 && e.kind !== "criada" && (
-                <ul className="mt-2 grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm">
-                  {e.changes
-                    .filter((c) => !(e.kind === "cancelada" && c.field === "cancel_note"))
-                    .map((c, i) => (
+          {events.map((e) => {
+            const role = e.changes.find((c) => c.field === "team_role")?.new as TeamRole | undefined;
+            const changes = e.changes.filter((c) => c.field !== "team_role" && !(e.kind === "cancelada" && c.field === "cancel_note"));
+            return (
+              <li key={e.id} className="relative">
+                <span aria-hidden className="absolute -left-[1.6875rem] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />
+                <p className="flex flex-wrap items-baseline gap-x-2 text-[0.9375rem]">
+                  <span className="font-semibold">
+                    {EVENT_LABEL[e.kind] ?? e.kind}
+                    {role && TEAM_ROLE_LABEL[role] ? ` · ${TEAM_ROLE_LABEL[role]}` : ""}
+                  </span>
+                  <time className="text-sm text-muted-foreground" dateTime={e.created_at}>{formatDateTimeSP(e.created_at)}</time>
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  por{" "}
+                  {e.actor_id
+                    ? (names.get(e.actor_id) ?? "pessoa sem acesso a esta organização")
+                    : role
+                      ? "o próprio profissional, pelo link do convite"
+                      : "sistema"}
+                </p>
+                {e.note && <p className="mt-1 text-sm">{e.note}</p>}
+                {changes.length > 0 && e.kind !== "criada" && (
+                  <ul className="mt-2 grid gap-1 rounded-md bg-muted/60 px-3 py-2 text-sm">
+                    {changes.map((c, i) => (
                       <li key={i} className="grid gap-x-2 sm:grid-cols-[180px_1fr]">
                         <span className="text-muted-foreground">{FIELD_LABEL[c.field] ?? c.field}</span>
                         <span>
@@ -348,10 +391,11 @@ async function Historico({ b }: { b: SurgeryBundle }) {
                         </span>
                       </li>
                     ))}
-                </ul>
-              )}
-            </li>
-          ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </CardContent>
     </Card>

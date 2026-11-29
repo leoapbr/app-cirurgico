@@ -5,6 +5,7 @@ import type { AppContext, Membership } from "@/lib/auth/dal";
 import { patientDoctorOptions, type DoctorOption } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { Surgery, SurgeryProcedure } from "@/lib/surgeries";
+import type { ConflictStatus, TeamMember, TeamRole, TeamStatus } from "@/lib/team";
 
 export type SurgeryBundle = {
   surgery: Surgery;
@@ -86,4 +87,61 @@ export async function loadWarnings(b: SurgeryBundle): Promise<Warning[]> {
     p_exclude: b.surgery.id,
   });
   return (data as Warning[] | null) ?? [];
+}
+
+export type TeamBundle = {
+  members: TeamMember[];
+  teamStatus: TeamStatus | null;
+  conflictStatus: ConflictStatus | null;
+  required: TeamRole[];
+  conflicts: Conflict[];
+  directory: { id: string; full_name: string; default_role: TeamRole; email: string | null; user_id: string | null }[];
+  responsibleInTeam: boolean;
+};
+
+export type Conflict = {
+  subject_user_id: string;
+  person_name: string;
+  role: string;
+  starts_at: string;
+  ends_at: string;
+  ignored: boolean;
+  ignore_reason: string | null;
+};
+
+/** Equipe, subestados calculados no banco, conflitos e o diretório para incluir alguém. */
+export async function loadTeam(b: SurgeryBundle): Promise<TeamBundle> {
+  const s = b.surgery;
+  const [{ data: rows }, { data: sub }, { data: req }, { data: conf }, { data: dir }] = await Promise.all([
+    b.supabase
+      .from("surgery_team")
+      .select(
+        "id, professional_id, role, status, email, invited_at, expires_at, responded_at, response_channel, response_note, reconfirm, replaces_id, closed_reason, created_at, professional:professionals(full_name, email, phone, user_id)",
+      )
+      .eq("surgery_id", s.id)
+      .order("created_at"),
+    b.supabase.from("surgeries").select("team_status, conflict_status").eq("id", s.id).maybeSingle(),
+    b.supabase.rpc("org_required_team_roles", { p_org: s.organization_id }),
+    b.supabase.rpc("team_conflicts", { p_surgery: s.id }),
+    b.supabase
+      .from("professionals")
+      .select("id, full_name, default_role, email, user_id")
+      .eq("organization_id", s.organization_id)
+      .eq("active", true)
+      .order("full_name")
+      .limit(500),
+  ]);
+  const members = (rows as unknown as TeamMember[] | null) ?? [];
+  const subs = sub as { team_status: TeamStatus | null; conflict_status: ConflictStatus | null } | null;
+  return {
+    members,
+    teamStatus: subs?.team_status ?? null,
+    conflictStatus: subs?.conflict_status ?? null,
+    required: (req as TeamRole[] | null) ?? [],
+    conflicts: (conf as Conflict[] | null) ?? [],
+    directory: (dir as TeamBundle["directory"] | null) ?? [],
+    responsibleInTeam: members.some(
+      (m) => m.professional?.user_id === s.responsible_doctor_id && ["pendente", "aceito", "recusado"].includes(m.status),
+    ),
+  };
 }

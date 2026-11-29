@@ -108,6 +108,15 @@ export const EVENT_LABEL: Record<string, string> = {
   procedimento_incluido: "Procedimento incluído",
   procedimento_alterado: "Procedimento alterado",
   procedimento_removido: "Procedimento removido",
+  equipe_incluido: "Incluído na equipe",
+  convite_enviado: "Convite enviado",
+  convite_reenviado: "Convite reenviado",
+  equipe_aceitou: "Participação confirmada",
+  equipe_recusou: "Participação recusada",
+  equipe_removido: "Removido da equipe",
+  equipe_substituido: "Substituído na equipe",
+  equipe_reconfirmar: "Equipe precisa reconfirmar",
+  conflito_ignorado: "Conflito de agenda ignorado",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -282,4 +291,9 @@ export function missingToSchedule(s: Pick<Surgery, "hospital_id" | "scheduled_st
   if (!s.scheduled_start) missing.push("definir data e horário");
   else if (new Date(s.scheduled_start).getTime() < Date.now()) missing.push("escolher uma data futura");
   return missing;
+}
+
+/** O instante já passou? (Páginas renderizam por requisição; o banco confere de novo.) */
+export function hasStarted(iso: string | null | undefined, now: number = Date.now()) {
+  return Boolean(iso) && new Date(iso as string).getTime() <= now;
 }

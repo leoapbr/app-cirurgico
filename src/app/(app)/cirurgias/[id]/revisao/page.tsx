@@ -7,7 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireOrg } from "@/lib/auth/dal";
 import { LATERALITY_LABEL, durationLabel, formatDateTimeSP, missingToSchedule } from "@/lib/surgeries";
 import { discardDraft, scheduleSurgery } from "../../actions";
-import { loadSurgery, loadWarnings } from "../../data";
+import { loadSurgery, loadTeam, loadWarnings } from "../../data";
+import { TEAM_ROLE_LABEL, openMembers } from "@/lib/team";
 import { StepShell, Warnings } from "../../surgery-ui";
 
 export const metadata: Metadata = { title: "Revisão" };
@@ -27,7 +28,9 @@ export default async function RevisaoPage({ params }: PageProps<"/cirurgias/[id]
   const ctx = await requireOrg(`/cirurgias/${id}/revisao`);
   const b = await loadSurgery(ctx, id);
   if (!b.canWrite || b.surgery.status !== "rascunho") redirect(`/cirurgias/${id}`);
-  const warnings = await loadWarnings(b);
+  const [warnings, team] = await Promise.all([loadWarnings(b), loadTeam(b)]);
+  const members = openMembers(team.members);
+  const toInvite = members.filter((m) => m.status === "pendente" && m.professional?.email).length;
   const s = b.surgery;
   const missing = missingToSchedule(s, b.procedures.length, b.patient?.active ?? false);
   const base = `/cirurgias/${s.id}`;
@@ -38,7 +41,10 @@ export default async function RevisaoPage({ params }: PageProps<"/cirurgias/[id]
         <Card>
           <CardHeader>
             <CardTitle>Revise antes de agendar</CardTitle>
-            <CardDescription>Ao agendar, a cirurgia entra na agenda do médico e das secretárias delegadas.</CardDescription>
+            <CardDescription>
+              Ao agendar, a cirurgia entra na agenda do médico e das secretárias delegadas
+              {toInvite > 0 ? ` e ${toInvite === 1 ? "1 convite sai" : `${toInvite} convites saem`} por e-mail para a equipe` : ""}.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <dl className="divide-y">
@@ -76,6 +82,19 @@ export default async function RevisaoPage({ params }: PageProps<"/cirurgias/[id]
                 )}
               </Row>
               {s.admin_notes && <Row label="Observações" href={`${base}/local`}>{s.admin_notes}</Row>}
+              <Row label="Equipe" href={`${base}/equipe`}>
+                {members.length === 0 ? (
+                  <span className="text-muted-foreground">Ninguém ainda (dá para montar depois de agendar)</span>
+                ) : (
+                  <ul className="grid gap-1">
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        {m.professional?.full_name} <span className="text-sm text-muted-foreground">· {TEAM_ROLE_LABEL[m.role]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Row>
             </dl>
           </CardContent>
         </Card>
