@@ -12,12 +12,11 @@ import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
 import {
   extendProfessionalInvitation,
-  inviteProfessional,
   revokeProfessionalInvitation,
   setProfessionalActive,
   updateProfessional,
 } from "../actions";
-import { InviteLink } from "../../configuracoes/invite-link";
+import { ProfessionalInviteForm } from "./invite-form";
 import { Initials } from "../directory-table";
 import { ProfessionalFields } from "../professional-fields";
 
@@ -182,13 +181,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
                     </p>
                   </div>
                 ) : (
-                  <ActionForm
-                    action={inviteProfessional}
-                    submitLabel="Enviar convite"
-                    renderSuccess={(s) => (s.data?.link ? <InviteLink link={s.data.link} /> : null)}
-                  >
-                    <input type="hidden" name="professional_id" value={prof.id} />
-                  </ActionForm>
+                  <ProfessionalInviteForm professionalId={prof.id} />
                 )}
                 {invites.filter((i) => i !== openInvite).length > 0 && (
                   <ul className="divide-y border-t text-sm">
