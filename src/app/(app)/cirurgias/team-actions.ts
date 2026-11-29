@@ -79,11 +79,13 @@ export async function resendTeamInvite(_: FormState, formData: FormData): Promis
   const supabase = await createClient();
   try {
     const run = await sendTeamInvites(supabase, surgery.data, { member: member.data, expiresAt });
-    refresh(surgery.data);
     if (!run.links.length) return { error: "Este convite não pode ser enviado (precisa estar pendente, com e-mail e a cirurgia agendada)." };
     if (isMailSandbox()) {
+      // Sem revalidar: a página seria redesenhada e o link sumiria antes de ser copiado.
+      // A tela atualiza quando a pessoa clica em "Concluir".
       return { success: "Link novo gerado. Modo demonstração: nenhum e-mail saiu; copie o link abaixo.", data: { link: run.links[0].link } };
     }
+    refresh(surgery.data);
     return run.failed ? { error: "O link foi gerado, mas o e-mail falhou. Tente de novo." } : { success: "Convite reenviado. O link anterior deixou de valer." };
   } catch (err) {
     return { error: friendlyError(err as { message?: string }, DENIED) };
