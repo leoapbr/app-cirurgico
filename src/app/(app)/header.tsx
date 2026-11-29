@@ -1,4 +1,4 @@
-import { Building2, House, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { BrandName } from "@/components/brand";
 import { Select } from "@/components/ui/input";
@@ -13,9 +13,15 @@ function Nav({ ctx }: { ctx: AppContext }) {
     <nav aria-label="Principal" className="grid gap-0.5">
       <NavLink href="/"><House aria-hidden /> Início</NavLink>
       {ctx.activeOrg && (ctx.roles.includes("medico") || ctx.roles.includes("secretaria")) && (
-        <NavLink href="/pacientes"><UsersRound aria-hidden /> Pacientes</NavLink>
+        <>
+          <NavLink href="/agenda"><CalendarDays aria-hidden /> Agenda</NavLink>
+          <NavLink href="/pacientes"><UsersRound aria-hidden /> Pacientes</NavLink>
+        </>
       )}
       {ctx.activeOrg && <NavLink href="/profissionais"><Stethoscope aria-hidden /> Profissionais</NavLink>}
+      {ctx.activeOrg && (ctx.roles.includes("medico") || ctx.roles.includes("secretaria") || isAdmin) && (
+        <NavLink href="/catalogos"><LibraryBig aria-hidden /> Hospitais e procedimentos</NavLink>
+      )}
       <NavLink href="/organizacoes"><Building2 aria-hidden /> Organizações</NavLink>
       {isAdmin && <NavLink href="/configuracoes"><Settings aria-hidden /> Configurações</NavLink>}
       <NavLink href="/conta"><UserRound aria-hidden /> Minha conta</NavLink>
