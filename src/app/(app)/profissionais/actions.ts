@@ -209,10 +209,13 @@ export async function inviteProfessional(_: FormState, formData: FormData): Prom
         `Vincular não dá acesso aos dados da organização.\n\nAceite ou recuse em: ${link}\n\nO link vale por 7 dias.`,
     });
   }
+  if (isMailSandbox()) {
+    // Sem revalidar: a página trocaria o formulário pela situação do convite e o link sumiria
+    // antes de ser copiado. A tela atualiza quando a pessoa clica em "Concluir".
+    return { success: "Convite criado. Modo demonstração: nenhum e-mail foi enviado; copie o link abaixo.", data: { link } };
+  }
   revalidatePath(`${PATH}/${prof.id}`);
-  return isMailSandbox()
-    ? { success: "Convite criado. Modo demonstração: nenhum e-mail foi enviado; copie o link abaixo.", data: { link } }
-    : { success: "Convite enviado por e-mail." };
+  return { success: "Convite enviado por e-mail." };
 }
 
 export async function extendProfessionalInvitation(_: FormState, formData: FormData): Promise<FormState> {
