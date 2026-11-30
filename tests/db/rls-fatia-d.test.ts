@@ -194,7 +194,7 @@ describe("criar cirurgia", () => {
 
   it("não cria com hospital de outra organização nem com convênio de outra paciente", async () => {
     await expectDenied(createSurgery(medA, orgA, patientA, medA.id, { hospital_id: hospitalB }));
-    const [plan] = await superQuery<{ id: string }>("select id from payer_plans limit 1");
+    const [plan] = await superQuery<{ id: string }>("select pp.id from payer_plans pp join payers p on p.id = pp.payer_id where pp.active and p.active and pp.organization_id is null limit 1");
     const [ins] = await as<{ id: string }>(
       medA,
       "insert into patient_insurances (patient_id, payer_plan_id, card_number) values ($1, $2, '0001 2345') returning id",
@@ -502,7 +502,7 @@ describe("alertas de duplicidade e horário", () => {
 describe("exclusão definitiva da paciente", () => {
   it("anonimiza as cirurgias realizadas e apaga as demais junto com o cadastro", async () => {
     const p = await insertPatient(medA, orgA, medA.id, "Paciente Para Excluir D");
-    const [plan] = await superQuery<{ id: string }>("select id from payer_plans limit 1");
+    const [plan] = await superQuery<{ id: string }>("select pp.id from payer_plans pp join payers p on p.id = pp.payer_id where pp.active and p.active and pp.organization_id is null limit 1");
     const [ins] = await as<{ id: string }>(
       medA,
       "insert into patient_insurances (patient_id, payer_plan_id, card_number) values ($1, $2, '9999 0000') returning id",

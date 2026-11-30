@@ -261,7 +261,11 @@ export async function discardDraft(_: FormState, formData: FormData): Promise<Fo
   const id = uuid.safeParse(formData.get("surgery_id"));
   if (!id.success) return { error: "Pedido inválido." };
   const supabase = await createClient();
+  // Arquivos dos documentos saem do Storage antes (a tabela apaga em cascata).
+  const { data: docs } = await supabase.from("documents").select("storage_key").eq("surgery_id", id.data);
+  const keys = ((docs as { storage_key: string }[] | null) ?? []).map((d) => d.storage_key);
   const { data, error } = await supabase.from("surgeries").delete().eq("id", id.data).eq("status", "rascunho").select("id");
+  if (!error && data?.length && keys.length) await supabase.storage.from("documentos").remove(keys);
   if (error || !data?.length) return { error: friendlyError(error, DENIED) };
   revalidatePath("/agenda");
   revalidatePath("/");

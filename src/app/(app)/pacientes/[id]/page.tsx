@@ -21,13 +21,14 @@ import {
   type Patient,
   type PatientInsurance,
 } from "@/lib/patients";
+import { loadPlanOptions } from "@/lib/payers";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
 import { cn, formatDateTime } from "@/lib/utils";
 import { addInsurance, requestErasure, setInsuranceActive, setPatientActive, updatePatient } from "../actions";
 import { Initials } from "../../profissionais/directory-table";
 import { StatusBadge } from "../../cirurgias/surgery-ui";
-import { InsuranceFields, PatientFields, textareaClass, type PlanOption } from "../patient-fields";
+import { InsuranceFields, PatientFields, textareaClass } from "../patient-fields";
 
 export const metadata: Metadata = { title: "Paciente" };
 
@@ -60,7 +61,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
   const patient = (data as Patient[] | null)?.[0];
   if (!patient || patient.organization_id !== ctx.activeOrg.organization_id) notFound();
 
-  const [doctors, { data: insData }, { data: planData }, { data: reqData }, { data: surgData }] = await Promise.all([
+  const [doctors, { data: insData }, plans, { data: reqData }, { data: surgData }] = await Promise.all([
     patientDoctorOptions(ctx, supabase),
     supabase
       .from("patient_insurances")
@@ -68,7 +69,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
       .eq("patient_id", patient.id)
       .order("active", { ascending: false })
       .order("created_at", { ascending: false }),
-    supabase.from("payer_plans").select("id, name, payer:payers(name)").eq("active", true),
+    loadPlanOptions(supabase, ctx.activeOrg.organization_id),
     supabase
       .from("patient_erasure_requests")
       .select("id, status, requested_at, decided_at, decision_note")
@@ -88,9 +89,6 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
   const doctor = doctors.find((d) => d.doctor_id === patient.responsible_doctor_id);
   const canWrite = Boolean(doctor?.can_write);
   const insurances = (insData as unknown as PatientInsurance[] | null) ?? [];
-  const plans = ((planData as unknown as PlanOption[] | null) ?? []).sort((a, b) =>
-    `${a.payer?.name}${a.name}`.localeCompare(`${b.payer?.name}${b.name}`, "pt-BR"),
-  );
   const requests = (reqData as ErasureRequest[] | null) ?? [];
   const pendingRequest = requests.find((r) => r.status === "pendente");
   const name = displayName(patient);

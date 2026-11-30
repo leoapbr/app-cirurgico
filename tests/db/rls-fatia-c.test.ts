@@ -63,7 +63,7 @@ beforeAll(async () => {
     medA.id,
   ]);
   const plans = await superQuery<{ id: string }>(
-    "select pp.id from payer_plans pp join payers p on p.id = pp.payer_id order by p.name, pp.name limit 2",
+    "select pp.id from payer_plans pp join payers p on p.id = pp.payer_id where pp.active and p.active and pp.organization_id is null order by p.name, pp.name limit 2",
   );
   [planId, plan2Id] = plans.map((p) => p.id);
 });
@@ -348,9 +348,9 @@ describe("convênios do paciente", () => {
     ).toHaveLength(1);
   });
 
-  it("operadoras e planos são só leitura", async () => {
+  it("operadoras e planos do catálogo global são só leitura", async () => {
     await expectDenied(as(medA, "insert into payers (name) values ('Operadora Pirata')"));
-    await expectDenied(as(medA, "update payer_plans set name = 'x'"));
+    expect(await as(medA, "update payer_plans set name = 'x' where organization_id is null returning id")).toHaveLength(0);
     expect((await as(medA, "select 1 from payer_plans")).length).toBeGreaterThan(0);
   });
 });
