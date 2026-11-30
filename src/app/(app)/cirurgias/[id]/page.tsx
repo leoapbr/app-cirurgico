@@ -302,7 +302,17 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
 
 async function Paciente({ b }: { b: SurgeryBundle }) {
   const p = b.patient;
-  if (!p) return <p className="text-sm text-muted-foreground">Paciente não disponível.</p>;
+  if (!p) {
+    if (b.surgery.anonymized_at) {
+      return (
+        <p className="max-w-3xl text-sm text-muted-foreground">
+          A paciente foi excluída a pedido dela (LGPD). Esta cirurgia realizada ficou sem os dados dela, e foram mantidos só data,
+          hospital, equipe, procedimentos e convênio ({b.surgery.anonymized_insurance ?? "particular"}) para faturamento e honorários.
+        </p>
+      );
+    }
+    return <p className="text-sm text-muted-foreground">Paciente não disponível.</p>;
+  }
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -359,7 +369,10 @@ async function Historico({ b }: { b: SurgeryBundle }) {
         <ol className="relative grid gap-5 border-l pl-5">
           {events.map((e) => {
             const role = e.changes.find((c) => c.field === "team_role")?.new as TeamRole | undefined;
-            const changes = e.changes.filter((c) => c.field !== "team_role" && !(e.kind === "cancelada" && c.field === "cancel_note"));
+            // Sem valor dos dois lados: removido na anonimização (LGPD).
+            const changes = e.changes.filter(
+              (c) => c.field !== "team_role" && !(e.kind === "cancelada" && c.field === "cancel_note") && !(c.old == null && c.new == null),
+            );
             return (
               <li key={e.id} className="relative">
                 <span aria-hidden className="absolute -left-[1.6875rem] top-1.5 size-2.5 rounded-full border-2 border-card bg-primary" />

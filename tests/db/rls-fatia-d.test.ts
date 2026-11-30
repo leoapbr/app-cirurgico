@@ -500,7 +500,7 @@ describe("alertas de duplicidade e horário", () => {
 });
 
 describe("exclusão definitiva da paciente", () => {
-  it("apaga as cirurgias dela (inclusive realizadas) junto com o cadastro", async () => {
+  it("anonimiza as cirurgias realizadas e apaga as demais junto com o cadastro", async () => {
     const p = await insertPatient(medA, orgA, medA.id, "Paciente Para Excluir D");
     const [plan] = await superQuery<{ id: string }>("select id from payer_plans limit 1");
     const [ins] = await as<{ id: string }>(
@@ -508,18 +508,77 @@ describe("exclusão definitiva da paciente", () => {
       "insert into patient_insurances (patient_id, payer_plan_id, card_number) values ($1, $2, '9999 0000') returning id",
       [p, plan.id],
     );
-    const s = await createSurgery(medA, orgA, p, medA.id, { hospital_id: hospitalGlobal, scheduled_start: future(3), patient_insurance_id: ins.id });
+    const s = await createSurgery(medA, orgA, p, medA.id, {
+      hospital_id: hospitalGlobal, scheduled_start: future(3), patient_insurance_id: ins.id,
+      admin_notes: "Paciente Para Excluir D prefere quarto individual",
+    });
+    await addProcedure(medA, s.id, procSample);
+    await as(medA, "update surgeries set status = 'agendada' where id = $1", [s.id]);
+    await moveToPast(s.id, "1 hour");
+    await as(medA, "update surgeries set status = 'realizada', performed_note = 'Sem intercorrências com Paciente Para Excluir D' where id = $1", [s.id]);
+    const draft = await createSurgery(medA, orgA, p, medA.id, { hospital_id: hospitalGlobal, scheduled_start: future(9) });
+
+    const [{ id: req }] = await as<{ id: string }>(medA, "select request_patient_erasure($1, 'Pedido da titular por e-mail, protocolo 77') as id", [p]);
+    await asAal2(adminA, "select decide_patient_erasure($1, true, null)", [req]);
+
+    expect(await superQuery("select id from patients where id = $1", [p])).toHaveLength(0);
+    expect(await superQuery("select id from surgeries where id = $1", [draft.id])).toHaveLength(0);
+
+    const [kept] = await superQuery<Record<string, unknown>>("select * from surgeries where id = $1", [s.id]);
+    expect(kept.patient_id).toBeNull();
+    expect(kept.patient_insurance_id).toBeNull();
+    expect(kept.admin_notes).toBeNull();
+    expect(kept.performed_note).toBeNull();
+    expect(kept.anonymized_at).not.toBeNull();
+    expect(kept.anonymized_insurance).toMatch(/·/);
+    expect(kept.status).toBe("realizada");
+    expect(kept.hospital_id).toBe(hospitalGlobal);
+    expect(await superQuery("select id from surgery_procedures where surgery_id = $1", [s.id])).toHaveLength(1);
+
+    const events = await superQuery<{ kind: string; changes: unknown; note: string | null }>(
+      "select kind, changes, note from surgery_events where surgery_id = $1 order by id", [s.id]);
+    expect(events.map((e) => e.kind)).toContain("anonimizada");
+    expect(JSON.stringify(events)).not.toContain("Para Excluir D");
+    expect(JSON.stringify(events)).not.toContain("9999");
+
+    // O médico continua vendo a cirurgia, sem a paciente.
+    const seen = await as<{ id: string; patient_id: string | null }>(medA, "select id, patient_id from surgeries where id = $1", [s.id]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].patient_id).toBeNull();
+  });
+
+  it("cirurgia anonimizada não pode ser alterada nem anonimizada fora da exclusão", async () => {
+    const p = await insertPatient(medA, orgA, medA.id, "Paciente Anonimizar Manual");
+    const s = await createSurgery(medA, orgA, p, medA.id, { hospital_id: hospitalGlobal, scheduled_start: future(3) });
     await addProcedure(medA, s.id, procSample);
     await as(medA, "update surgeries set status = 'agendada' where id = $1", [s.id]);
     await moveToPast(s.id, "1 hour");
     await as(medA, "update surgeries set status = 'realizada' where id = $1", [s.id]);
+    // Nem o dono do banco anonimiza sem um pedido executado na mesma transação.
+    await expectDenied(superQuery("update surgeries set anonymized_at = now() where id = $1", [s.id]));
+    await expectDenied(as(medA, "update surgeries set anonymized_at = now() where id = $1", [s.id]));
+    await expectDenied(superQuery("update surgery_events set note = 'x' where surgery_id = $1", [s.id]));
 
-    const [{ id: req }] = await as<{ id: string }>(medA, "select request_patient_erasure($1, 'Pedido da titular por e-mail, protocolo 77') as id", [p]);
+    const [{ id: req }] = await as<{ id: string }>(medA, "select request_patient_erasure($1, 'Pedido da titular por telefone, protocolo 78') as id", [p]);
     await asAal2(adminA, "select decide_patient_erasure($1, true, null)", [req]);
-    const left = await superQuery("select id from surgeries where id = $1 union all select id::text::uuid from surgery_procedures where surgery_id = $1", [s.id]);
-    expect(left.length).toBe(0);
-    const ev = await superQuery("select id from surgery_events where surgery_id = $1", [s.id]);
-    expect(ev.length).toBe(0);
+    await expectDenied(superQuery("update surgeries set duration_minutes = 60 where id = $1", [s.id]));
+  });
+
+  it("recusar o pedido não mexe nas cirurgias", async () => {
+    const p = await insertPatient(medA, orgA, medA.id, "Paciente Pedido Recusado");
+    const s = await createSurgery(medA, orgA, p, medA.id, { hospital_id: hospitalGlobal, scheduled_start: future(4) });
+    const [{ id: req }] = await as<{ id: string }>(medA, "select request_patient_erasure($1, 'Pedido sem confirmação de identidade') as id", [p]);
+    await asAal2(adminA, "select decide_patient_erasure($1, false, 'Identidade não conferida')", [req]);
+    const [row] = await superQuery<{ patient_id: string }>("select patient_id from surgeries where id = $1", [s.id]);
+    expect(row.patient_id).toBe(p);
+  });
+});
+
+describe("amostra de procedimentos", () => {
+  it("inclui a laparoscopia robótica", async () => {
+    const rows = await superQuery<{ description: string }>(
+      "select p.description from procedures p join procedure_catalogs c on c.id = p.catalog_id where c.source = 'amostra' and p.description ilike '%robótica%'");
+    expect(rows.length).toBe(2);
   });
 });
 

@@ -55,7 +55,8 @@ export type Surgery = {
   id: string;
   organization_id: string;
   code: string;
-  patient_id: string;
+  /** Nulo quando a paciente foi excluída a pedido dela (LGPD) e a cirurgia realizada ficou anonimizada. */
+  patient_id: string | null;
   responsible_doctor_id: string;
   hospital_id: string | null;
   patient_insurance_id: string | null;
@@ -73,9 +74,14 @@ export type Surgery = {
   cancelled_at: string | null;
   cancelled_by: string | null;
   version: number;
+  anonymized_at: string | null;
+  anonymized_insurance: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/** Como aparece a paciente de uma cirurgia anonimizada (exclusão a pedido da titular). */
+export const ANONYMIZED_PATIENT_LABEL = "Paciente excluída (LGPD)";
 
 export type SurgeryProcedure = {
   id: string;
@@ -105,6 +111,7 @@ export const EVENT_LABEL: Record<string, string> = {
   reagendada: "Cirurgia reagendada",
   cancelada: "Cirurgia cancelada",
   realizada: "Realização registrada",
+  anonimizada: "Dados da paciente removidos",
   procedimento_incluido: "Procedimento incluído",
   procedimento_alterado: "Procedimento alterado",
   procedimento_removido: "Procedimento removido",
