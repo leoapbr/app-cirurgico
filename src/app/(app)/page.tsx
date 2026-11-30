@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOrg } from "@/lib/auth/dal";
 import { patientDoctorOptions } from "@/lib/auth/permissions";
+import { authNeedsAction, type AuthSubstatus } from "@/lib/authorizations";
 import { displayName } from "@/lib/patients";
 import { createClient } from "@/lib/supabase/server";
 import { dayKeySP, formatTimeSP, todaySP, weekdayLabel } from "@/lib/surgeries";
@@ -15,7 +16,6 @@ import { dayKeySP, formatTimeSP, todaySP, weekdayLabel } from "@/lib/surgeries";
 export const metadata: Metadata = { title: "Início" };
 
 const EMPTY_CARDS = [
-  { icon: FileCheck2, title: "Autorizações", text: "Pedidos de autorização em andamento.", slice: "F" },
   { icon: ClipboardCheck, title: "Checklist atrasado", text: "Itens de preparo com prazo vencido.", slice: "Checklist" },
 ];
 
@@ -36,7 +36,7 @@ export default async function DashboardPage() {
   const isSecretary = ctx.roles.includes("secretaria");
 
   const doctors = await patientDoctorOptions(ctx, supabase);
-  const [counts, delegations, upcoming, drafts, attention, myInvites] = await Promise.all([
+  const [counts, delegations, upcoming, drafts, attention, myInvites, auths] = await Promise.all([
     isAdmin ? supabase.rpc("org_admin_counts", { p_org: ctx.activeOrg.organization_id }) : Promise.resolve(null),
     isSecretary
       ? supabase
@@ -74,6 +74,15 @@ export default async function DashboardPage() {
           .limit(100)
       : Promise.resolve(null),
     supabase.rpc("my_surgery_assignments", { p_from: new Date().toISOString() }),
+    doctors.length
+      ? supabase
+          .from("surgeries")
+          .select("id, authorization_status")
+          .eq("organization_id", ctx.activeOrg.organization_id)
+          .in("status", ["rascunho", "agendada"])
+          .not("patient_insurance_id", "is", null)
+          .limit(300)
+      : Promise.resolve(null),
   ]);
   type Attention = {
     id: string;
@@ -88,6 +97,9 @@ export default async function DashboardPage() {
     .filter((r) => r.key !== "completa")
     .sort((a, b) => (TEAM_PRIORITY[a.key] ?? 9) - (TEAM_PRIORITY[b.key] ?? 9) || a.scheduled_start.localeCompare(b.scheduled_start))
     .slice(0, 8);
+  const authPending = ((auths?.data as { authorization_status: AuthSubstatus | null }[] | null) ?? []).filter((r) =>
+    authNeedsAction(r.authorization_status),
+  ).length;
   const pendingForMe = ((myInvites.data as { invite_status: string }[] | null) ?? []).filter((r) => r.invite_status === "pendente").length;
   type Upcoming = {
     id: string;
@@ -245,9 +257,25 @@ export default async function DashboardPage() {
       <section aria-labelledby="ops" className="grid gap-3">
         <div>
           <h2 id="ops" className="text-[1.0625rem] font-semibold">Painel operacional</h2>
-          <p className="text-sm text-muted-foreground">O que vai aparecer aqui conforme as próximas etapas forem entregues.</p>
+          <p className="text-sm text-muted-foreground">Pendências do dia a dia. O checklist entra na próxima etapa.</p>
         </div>
         <ul className="divide-y rounded-lg border bg-card">
+          {doctors.length > 0 && (
+            <li className="relative flex items-start gap-4 px-5 py-4 hover:bg-muted/50">
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-primary">
+                <FileCheck2 className="size-[18px]" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <Link href="/autorizacoes" className="font-semibold after:absolute after:inset-0 hover:text-primary">Autorizações</Link>
+                <p className="text-sm text-muted-foreground">
+                  {authPending === 0
+                    ? "Nenhuma autorização de convênio pedindo ação."
+                    : `${authPending} ${authPending === 1 ? "cirurgia com autorização pedindo ação" : "cirurgias com autorização pedindo ação"}.`}
+                </p>
+              </div>
+              {authPending > 0 ? <Badge variant="warning" className="tabular">{authPending}</Badge> : <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+            </li>
+          )}
           {EMPTY_CARDS.map(({ icon: Icon, title, text, slice }) => (
             <li key={title} className="flex items-start gap-4 px-5 py-4">
               <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-primary">
