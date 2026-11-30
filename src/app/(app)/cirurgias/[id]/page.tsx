@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Ban, ClipboardCheck, FileText, History, Lock, Pencil } from "lucide-react";
+import { ArrowRight, Ban, ClipboardCheck, History, Lock, Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Alert } from "@/components/ui/alert";
@@ -29,7 +29,8 @@ import { TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import { textareaClass } from "../../pacientes/patient-fields";
 import { cancelSurgery, performSurgery } from "../actions";
-import { loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
+import { AuthBadge, AuthorizationPanel, DocumentsPanel } from "../authorization-panel";
+import { loadAuthorization, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
 import { TeamChips, TeamPanel } from "../team-panel";
 import { SurgeryHeader, Warnings } from "../surgery-ui";
 
@@ -39,15 +40,14 @@ const TABS = [
   { key: "resumo", label: "Resumo" },
   { key: "equipe", label: "Equipe" },
   { key: "paciente", label: "Paciente" },
+  { key: "convenio", label: "Convênio e TUSS" },
+  { key: "documentos", label: "Documentos" },
   { key: "historico", label: "Histórico" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
 // Abas que chegam nas próximas fatias (mapa de telas, tela 9).
-const LATER = [
-  { icon: FileText, label: "Convênio e TUSS", slice: "autorização do convênio" },
-  { icon: ClipboardCheck, label: "Checklist", slice: "checklist pré-operatório" },
-];
+const LATER = [{ icon: ClipboardCheck, label: "Checklist", slice: "checklist pré-operatório" }];
 
 export default async function CirurgiaPage({ params, searchParams }: PageProps<"/cirurgias/[id]">) {
   const { id } = await params;
@@ -98,6 +98,8 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
       {tab === "resumo" && <Resumo b={b} />}
       {tab === "equipe" && <TeamPanel b={b} team={await loadTeam(b)} />}
       {tab === "paciente" && <Paciente b={b} />}
+      {tab === "convenio" && <AuthorizationPanel b={b} auth={await loadAuthorization(b)} />}
+      {tab === "documentos" && <DocumentsPanel b={b} auth={await loadAuthorization(b)} />}
       {tab === "historico" && <Historico b={b} />}
     </div>
   );
@@ -228,6 +230,20 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
               )}
               <Link href={`/cirurgias/${s.id}?aba=equipe`} className="font-semibold text-primary hover:underline">
                 {b.canWrite ? "Montar e acompanhar a equipe" : "Ver equipe"}
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+        {b.authStatus && b.authStatus !== "nao_se_aplica" && (
+          <Card>
+            <CardHeader className="gap-2">
+              <CardTitle>Convênio</CardTitle>
+              <div><AuthBadge status={b.authStatus} /></div>
+            </CardHeader>
+            <CardContent className="grid gap-2 text-sm">
+              <p className="text-muted-foreground">{b.insurance?.plan ? `${b.insurance.plan.payer?.name} · ${b.insurance.plan.name}` : "Convênio"}</p>
+              <Link href={`/cirurgias/${s.id}?aba=convenio`} className="font-semibold text-primary hover:underline">
+                {b.canWrite ? "Acompanhar a autorização" : "Ver autorização"}
               </Link>
             </CardContent>
           </Card>

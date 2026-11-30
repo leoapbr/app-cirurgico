@@ -7,9 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select } from "@/components/ui/input";
 import { requireOrg } from "@/lib/auth/dal";
 import { patientDoctorOptions } from "@/lib/auth/permissions";
+import { loadPlanOptions } from "@/lib/payers";
 import { createClient } from "@/lib/supabase/server";
 import { createPatient } from "../actions";
-import { FormSection, InsuranceFields, PatientFields, type PlanOption } from "../patient-fields";
+import { FormSection, InsuranceFields, PatientFields } from "../patient-fields";
 
 export const metadata: Metadata = { title: "Cadastrar paciente" };
 
@@ -18,14 +19,7 @@ export default async function NovoPacientePage() {
   const supabase = await createClient();
   const doctors = (await patientDoctorOptions(ctx, supabase)).filter((d) => d.can_write);
   if (!doctors.length) redirect("/pacientes");
-  const { data: plans } = await supabase
-    .from("payer_plans")
-    .select("id, name, payer:payers(name)")
-    .eq("active", true)
-    .order("name");
-  const sortedPlans = ((plans as unknown as PlanOption[] | null) ?? []).sort((a, b) =>
-    `${a.payer?.name}${a.name}`.localeCompare(`${b.payer?.name}${b.name}`, "pt-BR"),
-  );
+  const sortedPlans = await loadPlanOptions(supabase, ctx.activeOrg.organization_id);
 
   return (
     <div className="grid max-w-3xl gap-4">

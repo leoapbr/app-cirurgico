@@ -1,17 +1,19 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { requireOrg } from "@/lib/auth/dal";
 import { canManageProfessionals } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
-import { createHospital, createProcedure, setHospitalActive, setProcedureActive } from "./actions";
+import { createHospital, createPayer, createPayerPlan, createProcedure, setHospitalActive, setPayerPlanActive, setProcedureActive } from "./actions";
 
-export const metadata: Metadata = { title: "Hospitais e procedimentos" };
+export const metadata: Metadata = { title: "Hospitais, procedimentos e convênios" };
 
 type Hospital = { id: string; organization_id: string | null; name: string; unit: string | null; city: string | null; state: string | null; cnes: string | null; active: boolean; is_synthetic: boolean };
 type Procedure = {
@@ -24,21 +26,44 @@ type Procedure = {
   specialty: { name: string } | null;
 };
 
+type Payer = {
+  id: string;
+  organization_id: string | null;
+  name: string;
+  ans_code: string | null;
+  active: boolean;
+  is_synthetic: boolean;
+  plans: { id: string; organization_id: string | null; name: string; active: boolean }[];
+};
+
 export default async function CatalogosPage() {
   const ctx = await requireOrg("/catalogos");
   const supabase = await createClient();
   const orgId = ctx.activeOrg.organization_id;
-  const [canManage, { data: hData }, { data: pData }, { data: specData }] = await Promise.all([
+  const [canManage, { data: hData }, { data: pData }, { data: specData }, { data: payData }, { data: tussData }] = await Promise.all([
     canManageProfessionals(ctx, supabase),
     supabase.from("hospitals").select("id, organization_id, name, unit, city, state, cnes, active, is_synthetic").or(`organization_id.is.null,organization_id.eq.${orgId}`).order("name"),
     supabase
       .from("procedures")
-      .select("id, organization_id, code, description, active, catalog:procedure_catalogs(source, name), specialty:specialties(name)")
+      .select("id, organization_id, code, description, active, catalog:procedure_catalogs!inner(source, name), specialty:specialties(name)")
+      .in("catalog.source", ["propria", "amostra"])
       .or(`organization_id.is.null,organization_id.eq.${orgId}`)
       .order("description")
       .limit(500),
     supabase.from("specialties").select("id, name").eq("active", true).eq("kind", "especialidade").order("name"),
+    supabase
+      .from("payers")
+      .select("id, organization_id, name, ans_code, active, is_synthetic, plans:payer_plans(id, organization_id, name, active)")
+      .or(`organization_id.is.null,organization_id.eq.${orgId}`)
+      .eq("active", true)
+      .order("name"),
+    supabase.from("procedure_reviews").select("id, replaces_procedure_id").eq("organization_id", orgId),
   ]);
+  const payers = ((payData as unknown as Payer[] | null) ?? []).map((p) => ({
+    ...p,
+    plans: p.plans.filter((pl) => !pl.organization_id || pl.organization_id === orgId).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+  }));
+  const reviewedCount = ((tussData as { id: string }[] | null) ?? []).length;
   const hospitals = (hData as Hospital[] | null) ?? [];
   const procedures = (pData as unknown as Procedure[] | null) ?? [];
   const own = procedures.filter((p) => p.organization_id);
@@ -49,9 +74,102 @@ export default async function CatalogosPage() {
   return (
     <div className="grid gap-8">
       <PageHeader
-        title="Hospitais e procedimentos"
-        description="Catálogo de demonstração compartilhado, mais o que a sua organização cadastrar. O que é da organização só ela vê."
+        title="Hospitais, procedimentos e convênios"
+        description="Catálogo compartilhado, mais o que a sua organização cadastrar. O que é da organização só ela vê."
       />
+
+      <section aria-labelledby="tuss">
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <div className="grid gap-1">
+              <CardTitle id="tuss">Códigos TUSS</CardTitle>
+              <CardDescription>
+                A tabela TUSS da ANS está disponível na escolha de procedimentos. A médica confere os códigos dos procedimentos que faz
+                {reviewedCount ? `: ${reviewedCount} ${reviewedCount === 1 ? "conferido" : "conferidos"} até agora.` : "."}
+              </CardDescription>
+            </div>
+            <Button asChild variant={reviewedCount ? "outline" : "default"}>
+              <Link href="/catalogos/tuss">Conferência TUSS</Link>
+            </Button>
+          </CardHeader>
+        </Card>
+      </section>
+
+      <section aria-labelledby="conv" className="grid gap-4 lg:grid-cols-[3fr_2fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle id="conv">Operadoras e planos</CardTitle>
+            <CardDescription>
+              Bradesco Saúde, Care Plus e Omint vêm no catálogo, com registro ANS. Cadastre os planos exatos que aparecem nas carteirinhas; os planos da organização só ela vê.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border">
+              {payers.map((p) => (
+                <li key={p.id} className="grid gap-2 px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold">{p.name}</p>
+                    <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                      {p.ans_code && <span className="tabular">ANS {p.ans_code}</span>}
+                      {p.organization_id && <Badge variant="success">Da organização</Badge>}
+                    </span>
+                  </div>
+                  <ul className="flex flex-wrap gap-1.5">
+                    {p.plans.map((pl) => (
+                      <li key={pl.id} className={cn("flex items-center gap-1 rounded-md border px-2 py-1 text-sm", !pl.active && "opacity-60")}>
+                        {pl.name}
+                        {canManage && pl.organization_id && (
+                          <ActionForm action={setPayerPlanActive} submitLabel={pl.active ? "Inativar" : "Reativar"} size="sm" variant="ghost" inline>
+                            <input type="hidden" name="id" value={pl.id} />
+                            <input type="hidden" name="active" value={pl.active ? "false" : "true"} />
+                          </ActionForm>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+        {canManage && (
+          <div className="grid content-start gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Cadastrar plano</CardTitle>
+                <CardDescription>Nome do plano como está na carteirinha.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ActionForm action={createPayerPlan} submitLabel="Cadastrar plano" resetOnSuccess>
+                  <Field label="Operadora" htmlFor="pl-payer">
+                    <Select id="pl-payer" name="payer_id" required defaultValue="">
+                      <option value="" disabled>Escolha…</option>
+                      {payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Plano" htmlFor="pl-name"><Input id="pl-name" name="name" required maxLength={120} /></Field>
+                </ActionForm>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle>Outra operadora</CardTitle>
+                <CardDescription>Se a operadora não estiver na lista. Só a organização vê.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <details>
+                  <summary className="cursor-pointer text-sm font-semibold text-primary">Cadastrar operadora</summary>
+                  <ActionForm action={createPayer} submitLabel="Cadastrar operadora" resetOnSuccess className="mt-4">
+                    <Field label="Nome" htmlFor="py-name"><Input id="py-name" name="name" required maxLength={120} /></Field>
+                    <Field label="Registro ANS (opcional)" htmlFor="py-ans" hint="6 dígitos."><Input id="py-ans" name="ans_code" inputMode="numeric" maxLength={6} className="tabular" /></Field>
+                    <Field label="Primeiro plano" htmlFor="py-plan"><Input id="py-plan" name="plan" required maxLength={120} /></Field>
+                  </ActionForm>
+                </details>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </section>
 
       <section aria-labelledby="hosp" className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <Card>
@@ -115,7 +233,7 @@ export default async function CatalogosPage() {
           <CardHeader>
             <CardTitle id="proc">Procedimentos</CardTitle>
             <CardDescription>
-              A amostra de Ginecologia está sem código TUSS de propósito: os códigos oficiais entram com a tabela da ANS, conferidos pela médica.
+              Procedimentos próprios e a amostra de Ginecologia (sem código). Os códigos oficiais vêm da tabela TUSS, na conferência da médica.
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-5">

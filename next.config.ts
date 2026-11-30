@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 // por usuário enquanto a base de segurança (fatia A) amadurece.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Documentos da cirurgia (fatia F): até 10 MB por arquivo, mais o formulário.
+  experimental: { serverActions: { bodySizeLimit: "11mb" } },
   turbopack: {
     rules: {
       "*.css": {

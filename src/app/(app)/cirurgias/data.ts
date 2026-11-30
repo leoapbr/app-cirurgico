@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AppContext, Membership } from "@/lib/auth/dal";
 import { patientDoctorOptions, type DoctorOption } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
+import type { Authorization, AuthorizationItem, AuthSubstatus, DocumentKind } from "@/lib/authorizations";
 import type { Surgery, SurgeryProcedure } from "@/lib/surgeries";
 import type { ConflictStatus, TeamMember, TeamRole, TeamStatus } from "@/lib/team";
 
@@ -11,12 +12,14 @@ export type SurgeryBundle = {
   surgery: Surgery;
   patient: { id: string; full_name: string; social_name: string | null; birth_date: string; active: boolean; responsible_doctor_id: string } | null;
   hospital: { id: string; name: string; unit: string | null; city: string | null; state: string | null } | null;
-  insurance: { id: string; card_number: string; plan: { name: string; payer: { name: string } | null } | null } | null;
+  insurance: { id: string; card_number: string; valid_until: string | null; plan: { name: string; payer: { name: string } | null } | null } | null;
   specialty: { id: string; name: string } | null;
   procedures: SurgeryProcedure[];
   doctorName: string;
   doctors: DoctorOption[];
   canWrite: boolean;
+  /** Subestado de autorização calculado no banco. */
+  authStatus: AuthSubstatus | null;
   supabase: SupabaseClient;
 };
 
@@ -30,9 +33,9 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
   const { data } = await supabase
     .from("surgeries")
     .select(
-      `*, patient:patients(id, full_name, social_name, birth_date, active, responsible_doctor_id),
+      `*, authorization_status, patient:patients(id, full_name, social_name, birth_date, active, responsible_doctor_id),
        hospital:hospitals(id, name, unit, city, state),
-       insurance:patient_insurances(id, card_number, plan:payer_plans(name, payer:payers(name))),
+       insurance:patient_insurances(id, card_number, valid_until, plan:payer_plans(name, payer:payers(name))),
        specialty:specialties(id, name),
        doctor:profiles!surgeries_responsible_doctor_id_fkey(full_name, email)`,
     )
@@ -45,6 +48,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
         insurance: SurgeryBundle["insurance"];
         specialty: SurgeryBundle["specialty"];
         doctor: { full_name: string | null; email: string } | null;
+        authorization_status: AuthSubstatus | null;
       })
     | null;
   if (!row || row.organization_id !== ctx.activeOrg.organization_id) notFound();
@@ -58,7 +62,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
       .order("created_at"),
     patientDoctorOptions(ctx, supabase),
   ]);
-  const { patient, hospital, insurance, specialty, doctor, ...surgery } = row;
+  const { patient, hospital, insurance, specialty, doctor, authorization_status, ...surgery } = row;
   return {
     surgery: surgery as Surgery,
     patient,
@@ -69,6 +73,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
     doctorName: doctor?.full_name ?? doctor?.email ?? "Médico",
     doctors,
     canWrite: doctors.some((d) => d.doctor_id === surgery.responsible_doctor_id && d.can_write),
+    authStatus: authorization_status,
     supabase,
   };
 }
@@ -143,5 +148,56 @@ export async function loadTeam(b: SurgeryBundle): Promise<TeamBundle> {
     responsibleInTeam: members.some(
       (m) => m.professional?.user_id === s.responsible_doctor_id && ["pendente", "aceito", "recusado"].includes(m.status),
     ),
+  };
+}
+
+export type SurgeryDocument = {
+  id: string;
+  authorization_id: string | null;
+  kind: DocumentKind;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+  created_by: string | null;
+};
+
+export type AuthorizationBundle = {
+  active: Authorization | null;
+  history: Authorization[];
+  items: Map<string, AuthorizationItem[]>;
+  documents: SurgeryDocument[];
+};
+
+/** Autorização ativa, histórico de solicitações, itens e documentos da cirurgia. */
+export async function loadAuthorization(b: SurgeryBundle): Promise<AuthorizationBundle> {
+  const id = b.surgery.id;
+  const [{ data: auths }, { data: items }, { data: docs }] = await Promise.all([
+    b.supabase
+      .from("authorizations")
+      .select("id, surgery_id, payer_label, status, protocol, password, requested_on, responded_on, valid_until, notes, active, closed_at, created_at")
+      .eq("surgery_id", id)
+      .order("created_at", { ascending: false }),
+    b.supabase
+      .from("authorization_items")
+      .select("id, authorization_id, surgery_procedure_id, code, description, requested_quantity, authorized_code, authorized_quantity, created_at")
+      .eq("surgery_id", id)
+      .order("created_at"),
+    b.supabase
+      .from("documents")
+      .select("id, authorization_id, kind, name, mime_type, size_bytes, created_at, created_by")
+      .eq("surgery_id", id)
+      .order("created_at", { ascending: false }),
+  ]);
+  const all = (auths as Authorization[] | null) ?? [];
+  const byAuth = new Map<string, AuthorizationItem[]>();
+  for (const i of (items as (AuthorizationItem & { authorization_id: string })[] | null) ?? []) {
+    byAuth.set(i.authorization_id, [...(byAuth.get(i.authorization_id) ?? []), i]);
+  }
+  return {
+    active: all.find((a) => a.active) ?? null,
+    history: all.filter((a) => !a.active),
+    items: byAuth,
+    documents: (docs as SurgeryDocument[] | null) ?? [],
   };
 }

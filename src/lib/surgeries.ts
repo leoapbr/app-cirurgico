@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUTH_STATUS_LABEL, DOCUMENT_KIND_LABEL, type AuthSubstatus, type DocumentKind } from "./authorizations";
 
 export const TZ = "America/Sao_Paulo";
 /** O Brasil não tem horário de verão desde 2019: São Paulo é sempre UTC−3. */
@@ -124,6 +125,12 @@ export const EVENT_LABEL: Record<string, string> = {
   equipe_substituido: "Substituído na equipe",
   equipe_reconfirmar: "Equipe precisa reconfirmar",
   conflito_ignorado: "Conflito de agenda ignorado",
+  autorizacao_iniciada: "Autorização do convênio iniciada",
+  autorizacao_atualizada: "Autorização atualizada",
+  autorizacao_arquivada: "Solicitação de autorização arquivada",
+  autorizacao_item: "Item da autorização atualizado",
+  documento_incluido: "Documento enviado",
+  documento_removido: "Documento removido",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -142,6 +149,16 @@ export const FIELD_LABEL: Record<string, string> = {
   quantity: "Quantidade",
   laterality: "Lateralidade",
   is_primary: "Principal",
+  authorization_status: "Status da autorização",
+  authorization_protocol: "Protocolo",
+  authorization_requested_on: "Solicitada em",
+  authorization_responded_on: "Retorno em",
+  authorization_valid_until: "Validade da senha",
+  authorization_password: "Senha da autorização",
+  authorization_notes: "Observações da autorização",
+  authorized_code: "Código autorizado",
+  authorized_quantity: "Quantidade autorizada",
+  document_kind: "Tipo",
 };
 
 /** "2026-12-03T13:00:00Z" → "03/12/2026 10:00" (horário de São Paulo). */
@@ -233,7 +250,9 @@ export function monthLabel(day: string) {
 export function formatEventValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "scheduled_start" || field === "performed_at") return formatDateTimeSP(String(value));
-  if (field === "expected_new_date") {
+  if (field === "authorization_status") return AUTH_STATUS_LABEL[value as AuthSubstatus] ?? String(value);
+  if (field === "document_kind") return DOCUMENT_KIND_LABEL[value as DocumentKind] ?? String(value);
+  if (field === "expected_new_date" || (field.startsWith("authorization_") && /^\d{4}-\d{2}-\d{2}$/.test(String(value)))) {
     const [y, m, d] = String(value).split("-");
     return `${d}/${m}/${y}`;
   }
