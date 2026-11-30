@@ -22,6 +22,7 @@ import {
   SURGERY_STATUSES,
   addDays,
   addMonths,
+  ANONYMIZED_PATIENT_LABEL,
   dayKeySP,
   durationLabel,
   formatTimeSP,
@@ -61,8 +62,11 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 
-const SELECT = `id, code, status, scheduled_start, duration_minutes, responsible_doctor_id,
-  patient:patients!inner(full_name, social_name), hospital:hospitals(name, unit),
+// A paciente entra com junção interna só na busca por nome (o filtro precisa
+// cortar as cirurgias). Fora dela, a cirurgia realizada de uma paciente excluída
+// (LGPD, anonimizada) também aparece.
+const selectFor = (byPatientName: boolean) => `id, code, status, scheduled_start, duration_minutes, responsible_doctor_id,
+  patient:patients${byPatientName ? "!inner" : ""}(full_name, social_name), hospital:hospitals(name, unit),
   procs:surgery_procedures(description, is_primary), team_status, conflict_status`;
 
 const STATUS_DOT: Record<SurgeryStatus, string> = {
@@ -124,7 +128,8 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
     : view === "mes" ? [weekStart(monthStart(day)), addDays(weekStart(addDays(addMonths(day, 1), -1)), 7)]
     : [day, addDays(day, 60)];
 
-  let query = supabase.from("surgeries").select(SELECT).eq("organization_id", orgId).order("scheduled_start").limit(500);
+  const byCode = /^cir[-\s]?\d/i.test(q) || /^\d+$/.test(q);
+  let query = supabase.from("surgeries").select(selectFor(Boolean(q) && !byCode)).eq("organization_id", orgId).order("scheduled_start").limit(500);
   if (doctorFilter) query = query.eq("responsible_doctor_id", doctorFilter);
   if (statusFilter) query = query.eq("status", statusFilter);
   else if (view === "lista") query = query.in("status", ["agendada", "rascunho"]);
@@ -132,14 +137,14 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const searching = Boolean(q);
   if (searching) {
     // Busca: código ou nome da paciente, em qualquer data.
-    query = /^cir[-\s]?\d/i.test(q) || /^\d+$/.test(q) ? query.ilike("code", `%${q}%`) : query.or(`full_name.ilike.*${q}*,social_name.ilike.*${q}*`, { referencedTable: "patients" });
+    query = byCode ? query.ilike("code", `%${q}%`) : query.or(`full_name.ilike.*${q}*,social_name.ilike.*${q}*`, { referencedTable: "patients" });
   } else {
     query = query.gte("scheduled_start", startOfDaySP(from)).lt("scheduled_start", startOfDaySP(to));
   }
 
   const draftsQuery = supabase
     .from("surgeries")
-    .select(SELECT)
+    .select(selectFor(false))
     .eq("organization_id", orgId)
     .eq("status", "rascunho")
     .is("scheduled_start", null)
@@ -289,7 +294,7 @@ function SurgeryLine({ r, showDoctor, doctorName }: { r: Row; showDoctor: boolea
       </p>
       <div className="min-w-0">
         <Link href={`/cirurgias/${r.id}`} className="font-semibold after:absolute after:inset-0 hover:text-primary">
-          {r.patient ? displayName(r.patient) : "Paciente"}
+          {r.patient ? displayName(r.patient) : ANONYMIZED_PATIENT_LABEL}
         </Link>
         <p className="truncate text-sm text-muted-foreground">
           {primaryProcedure(r)} · {r.hospital ? `${r.hospital.name}${r.hospital.unit ? ` · ${r.hospital.unit}` : ""}` : "hospital a definir"}
@@ -356,7 +361,7 @@ function WeekView({ from, byDay, busyByDay, today, showDoctor, doctorName }: { f
                 className={cn("grid gap-0.5 rounded-md border-l-4 bg-muted/60 px-2 py-1.5 text-xs hover:bg-secondary", STATUS_DOT[r.status], r.status === "rascunho" && "bg-warning/60")}
               >
                 <span className="tabular font-semibold">{r.scheduled_start ? formatTimeSP(r.scheduled_start) : ""} · {STATUS_LABEL[r.status]}</span>
-                <span className="font-semibold text-foreground">{r.patient ? displayName(r.patient) : "Paciente"}</span>
+                <span className="font-semibold text-foreground">{r.patient ? displayName(r.patient) : ANONYMIZED_PATIENT_LABEL}</span>
                 <span className="line-clamp-2 text-muted-foreground">{primaryProcedure(r)}</span>
                 <span className="truncate text-muted-foreground">{r.hospital?.name ?? "Hospital a definir"}</span>
                 {showDoctor && <span className="truncate text-muted-foreground">{doctorName.get(r.responsible_doctor_id)}</span>}

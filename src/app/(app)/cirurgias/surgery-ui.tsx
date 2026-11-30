@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { CalendarClock, Check, Hospital, TriangleAlert, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { displayName, ageLabel } from "@/lib/patients";
-import { STATUS_BADGE, STATUS_LABEL, durationLabel, formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
+import { ANONYMIZED_PATIENT_LABEL, STATUS_BADGE, STATUS_LABEL, durationLabel, formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
 import { cn } from "@/lib/utils";
 import type { SurgeryBundle, Warning } from "./data";
 
@@ -14,7 +14,7 @@ export function StatusBadge({ status }: { status: SurgeryStatus }) {
 /** Cabeçalho comum ao detalhe e às etapas: código, situação, paciente, quando e onde. */
 export function SurgeryHeader({ b, action }: { b: SurgeryBundle; action?: ReactNode }) {
   const s = b.surgery;
-  const patientName = b.patient ? displayName(b.patient) : "Paciente";
+  const patientName = b.patient ? displayName(b.patient) : s.anonymized_at ? ANONYMIZED_PATIENT_LABEL : "Paciente";
   return (
     <div className="grid gap-4 border-b pb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
