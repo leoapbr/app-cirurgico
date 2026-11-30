@@ -68,13 +68,15 @@ export const STEPS = [
   { key: "dados", label: "Paciente e convênio" },
   { key: "procedimentos", label: "Procedimentos" },
   { key: "local", label: "Hospital e horário" },
+  { key: "equipe", label: "Equipe" },
   { key: "revisao", label: "Revisão" },
 ] as const;
 export type StepKey = (typeof STEPS)[number]["key"];
 
 /** Trilho das etapas do rascunho. Cada etapa já salva; dá para ir e voltar. */
-export function WizardSteps({ b, current }: { b: SurgeryBundle; current: StepKey }) {
+export function WizardSteps({ b, current, teamDone = false }: { b: SurgeryBundle; current: StepKey; teamDone?: boolean }) {
   const done: Record<StepKey, boolean> = {
+    equipe: teamDone,
     dados: true,
     procedimentos: b.procedures.length > 0,
     local: Boolean(b.surgery.hospital_id && b.surgery.scheduled_start),
@@ -82,7 +84,7 @@ export function WizardSteps({ b, current }: { b: SurgeryBundle; current: StepKey
   };
   return (
     <nav aria-label="Etapas da cirurgia">
-      <ol className="grid gap-2 sm:grid-cols-4">
+      <ol className="grid gap-2 sm:grid-cols-5">
         {STEPS.map((step, i) => {
           const isCurrent = step.key === current;
           return (
@@ -115,14 +117,14 @@ export function WizardSteps({ b, current }: { b: SurgeryBundle; current: StepKey
 }
 
 /** Topo das páginas de etapa: volta para a cirurgia e mostra o trilho se for rascunho. */
-export function StepShell({ b, current, children }: { b: SurgeryBundle; current: StepKey; children: ReactNode }) {
+export function StepShell({ b, current, children, teamDone }: { b: SurgeryBundle; current: StepKey; children: ReactNode; teamDone?: boolean }) {
   return (
     <div className="grid gap-6">
       <Link href={`/cirurgias/${b.surgery.id}`} className="text-sm text-muted-foreground hover:underline">
         ← {b.surgery.code}
       </Link>
       <SurgeryHeader b={b} />
-      {b.surgery.status === "rascunho" && <WizardSteps b={b} current={current} />}
+      {b.surgery.status === "rascunho" && <WizardSteps b={b} current={current} teamDone={teamDone} />}
       {children}
     </div>
   );

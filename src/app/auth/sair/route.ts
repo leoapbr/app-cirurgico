@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
     const next = safeNext(form.get("next"), "");
-    if (next.startsWith("/convite/")) target = next;
+    if (next.startsWith("/convite/") || next.startsWith("/equipe/")) target = next;
   } catch {
     // sem corpo de formulário
   }

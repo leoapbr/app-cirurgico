@@ -8,6 +8,7 @@ import { ROLE_LABEL, ROLES } from "@/lib/auth/roles";
 import { friendlyError, type FormState } from "@/lib/form-state";
 import { siteUrl } from "@/lib/site-url";
 import { isMailSandbox, sendMail } from "@/lib/mail";
+import { TEAM_ROLES } from "@/lib/team";
 import { newInviteToken } from "@/lib/tokens";
 
 const PATH = "/configuracoes";
@@ -30,6 +31,20 @@ export async function updateOrganization(_: FormState, formData: FormData): Prom
   if (error || !data?.length) return { error: friendlyError(error, "Você não tem permissão para esta ação.") };
   revalidatePath("/", "layout");
   return { success: "Organização atualizada." };
+}
+
+/** Funções que precisam estar confirmadas para a equipe ficar completa (P7). */
+export async function updateRequiredTeamRoles(_: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireAdmin(PATH);
+  const parsed = z.array(z.enum(TEAM_ROLES)).max(6).safeParse(formData.getAll("roles"));
+  if (!parsed.success) return { error: "Funções inválidas." };
+  const supabase = await createClient();
+  const { data: org } = await supabase.from("organizations").select("settings").eq("id", ctx.activeOrg.organization_id).maybeSingle();
+  const settings = { ...((org as { settings: Record<string, unknown> } | null)?.settings ?? {}), required_team_roles: [...new Set(parsed.data)] };
+  const { data, error } = await supabase.from("organizations").update({ settings }).eq("id", ctx.activeOrg.organization_id).select("id");
+  if (error || !data?.length) return { error: friendlyError(error, "Você não tem permissão para esta ação.") };
+  revalidatePath("/", "layout");
+  return { success: parsed.data.length ? "Funções obrigatórias atualizadas." : "Nenhuma função obrigatória: a equipe fica completa quando todos os convidados confirmarem." };
 }
 
 export async function updateMember(_: FormState, formData: FormData): Promise<FormState> {

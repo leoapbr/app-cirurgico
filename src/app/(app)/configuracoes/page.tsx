@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
+import { TEAM_ROLES, TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import {
   revokeInvitation,
   updateMember,
   updateOrganization,
+  updateRequiredTeamRoles,
 } from "./actions";
 import { revokeDelegation } from "../conta/actions";
 import { InviteForm } from "./invite-form";
@@ -67,6 +69,9 @@ const RESOURCE_LABEL: Record<string, string> = {
   professional_specialties: "especialidade de profissional",
   professional_invitations: "convite de profissional",
   patient_erasure_requests: "pedido de exclusão de paciente",
+  hospitals: "hospital",
+  procedures: "procedimento",
+  profiles: "perfil",
 };
 
 const ERASURE_STATUS: Record<ErasureRequest["status"], { label: string; variant: "warning" | "outline" | "destructive" }> = {
@@ -124,6 +129,8 @@ export default async function ConfiguracoesPage() {
       .limit(20),
   ]);
   const erasureRows = (erasures.data as ErasureRequest[] | null) ?? [];
+  const { data: req } = await supabase.rpc("org_required_team_roles", { p_org: orgId });
+  const requiredRoles = (req as TeamRole[] | null) ?? [];
 
   const memberRows = (members.data as unknown as Member[] | null) ?? [];
   const nameById = new Map(memberRows.map((m) => [m.user_id, m.profile?.full_name ?? m.profile?.email ?? "—"]));
@@ -154,6 +161,28 @@ export default async function ConfiguracoesPage() {
                 <option value="administrativa">Administrativa</option>
               </Select>
             </Field>
+          </ActionForm>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Equipe obrigatória</CardTitle>
+          <CardDescription>
+            A equipe de uma cirurgia só fica “completa” quando estas funções estão confirmadas. Padrão: cirurgião principal e anestesista.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm action={updateRequiredTeamRoles} submitLabel="Salvar funções">
+            <fieldset className="flex flex-wrap gap-x-6 gap-y-2">
+              <legend className="sr-only">Funções obrigatórias</legend>
+              {TEAM_ROLES.map((r) => (
+                <label key={r} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="roles" value={r} defaultChecked={requiredRoles.includes(r)} className="size-4 accent-primary" />
+                  {TEAM_ROLE_LABEL[r]}
+                </label>
+              ))}
+            </fieldset>
           </ActionForm>
         </CardContent>
       </Card>

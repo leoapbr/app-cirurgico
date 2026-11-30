@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { after } from "next/server";
 import { CalendarPlus, ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
 import { Field } from "@/components/field";
 import { PageHeader } from "@/components/page-header";
@@ -11,7 +12,11 @@ import { requireOrg } from "@/lib/auth/dal";
 import { patientDoctorOptions } from "@/lib/auth/permissions";
 import { displayName } from "@/lib/patients";
 import { sanitizeSearch } from "@/lib/professionals";
+import { syncCalendar } from "@/lib/google/sync";
+import { siteUrl } from "@/lib/site-url";
 import { createClient } from "@/lib/supabase/server";
+import { TEAM_STATUS_BADGE, TEAM_STATUS_LABEL, type ConflictStatus, type TeamStatus } from "@/lib/team";
+import { Badge } from "@/components/ui/badge";
 import {
   STATUS_LABEL,
   SURGERY_STATUSES,
@@ -43,7 +48,11 @@ type Row = {
   patient: { full_name: string; social_name: string | null } | null;
   hospital: { name: string; unit: string | null } | null;
   procs: { description: string; is_primary: boolean }[];
+  team_status: TeamStatus | null;
+  conflict_status: ConflictStatus | null;
 };
+
+type Busy = { doctor_id: string; starts_at: string; ends_at: string };
 
 const VIEWS = [
   { key: "lista", label: "Lista" },
@@ -54,7 +63,7 @@ type View = (typeof VIEWS)[number]["key"];
 
 const SELECT = `id, code, status, scheduled_start, duration_minutes, responsible_doctor_id,
   patient:patients!inner(full_name, social_name), hospital:hospitals(name, unit),
-  procs:surgery_procedures(description, is_primary)`;
+  procs:surgery_procedures(description, is_primary), team_status, conflict_status`;
 
 const STATUS_DOT: Record<SurgeryStatus, string> = {
   rascunho: "border-l-warning-foreground",
@@ -90,7 +99,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
                   ? "Como administrador, você vê só contagens, nunca cirurgias nem pacientes (LGPD)."
                   : ctx.roles.includes("secretaria")
                     ? "A secretária vê a agenda dos médicos que a delegaram. Peça a delegação ao médico."
-                    : "A agenda é do médico responsável e das secretárias que ele delegou. As cirurgias em que você participa como equipe chegam na próxima etapa."}
+                    : "A agenda é do médico responsável e das secretárias que ele delegou. As cirurgias em que você participa como equipe estão em Minhas participações."}
               </CardDescription>
             </div>
           </CardHeader>
@@ -143,6 +152,26 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       : Promise.resolve({ data: [] }),
   ]);
   const rows = (data as unknown as Row[] | null) ?? [];
+
+  // "Ocupado" dos médicos fora desta agenda (outras organizações ou equipe de outro médico), só na semana (S13).
+  const busy: Busy[] = [];
+  if (view === "semana" && !searching) {
+    const targets = doctorFilter ? [doctorFilter] : doctors.slice(0, 5).map((d) => d.doctor_id);
+    const results = await Promise.all(
+      targets.map((id) =>
+        supabase.rpc("busy_slots", { p_org: orgId, p_user: id, p_from: startOfDaySP(from), p_to: startOfDaySP(to) }).then((r) =>
+          ((r.data as { starts_at: string; ends_at: string }[] | null) ?? []).map((b) => ({ doctor_id: id, ...b })),
+        ),
+      ),
+    );
+    busy.push(...results.flat());
+  }
+  const busyByDay = new Map<string, Busy[]>();
+  for (const b of busy) busyByDay.set(dayKeySP(b.starts_at), [...(busyByDay.get(dayKeySP(b.starts_at)) ?? []), b]);
+
+  // Mantém o Google Agenda de quem abriu a agenda em dia (no máximo a cada 10 min).
+  const base = await siteUrl();
+  after(() => syncCalendar(supabase, ctx.userId, base).catch(() => undefined));
   const drafts = (draftData as unknown as Row[] | null) ?? [];
 
   const byDay = new Map<string, Row[]>();
@@ -245,7 +274,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
       {(searching || view === "lista") && (
         <ListView byDay={byDay} drafts={drafts} showDoctor={showDoctor} doctorName={doctorName} empty={searching ? "Nenhuma cirurgia encontrada." : "Nenhuma cirurgia nos próximos 60 dias."} />
       )}
-      {!searching && view === "semana" && <WeekView from={from} byDay={byDay} today={today} showDoctor={showDoctor} doctorName={doctorName} />}
+      {!searching && view === "semana" && <WeekView from={from} byDay={byDay} busyByDay={busyByDay} today={today} showDoctor={showDoctor} doctorName={doctorName} />}
       {!searching && view === "mes" && <MonthView from={from} to={to} month={day.slice(0, 7)} byDay={byDay} today={today} weekLink={(d) => link({ vista: "semana", data: d })} />}
     </div>
   );
@@ -267,8 +296,12 @@ function SurgeryLine({ r, showDoctor, doctorName }: { r: Row; showDoctor: boolea
           {showDoctor && ` · ${doctorName.get(r.responsible_doctor_id) ?? ""}`}
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="tabular text-xs text-muted-foreground">{r.code}</span>
+        {r.status === "agendada" && r.conflict_status === "conflito" && <Badge variant="destructive">Conflito de agenda</Badge>}
+        {r.status === "agendada" && r.team_status && r.team_status !== "completa" && (
+          <Badge variant={TEAM_STATUS_BADGE[r.team_status]}>{TEAM_STATUS_LABEL[r.team_status]}</Badge>
+        )}
         <StatusBadge status={r.status} />
       </div>
     </li>
@@ -304,7 +337,7 @@ function ListView({ byDay, drafts, showDoctor, doctorName, empty }: { byDay: Map
   );
 }
 
-function WeekView({ from, byDay, today, showDoctor, doctorName }: { from: string; byDay: Map<string, Row[]>; today: string; showDoctor: boolean; doctorName: Map<string, string> }) {
+function WeekView({ from, byDay, busyByDay, today, showDoctor, doctorName }: { from: string; byDay: Map<string, Row[]>; busyByDay: Map<string, Busy[]>; today: string; showDoctor: boolean; doctorName: Map<string, string> }) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
   return (
     <div className="grid gap-2 md:grid-cols-7">
@@ -327,7 +360,20 @@ function WeekView({ from, byDay, today, showDoctor, doctorName }: { from: string
                 <span className="line-clamp-2 text-muted-foreground">{primaryProcedure(r)}</span>
                 <span className="truncate text-muted-foreground">{r.hospital?.name ?? "Hospital a definir"}</span>
                 {showDoctor && <span className="truncate text-muted-foreground">{doctorName.get(r.responsible_doctor_id)}</span>}
+                {r.status === "agendada" && r.team_status && r.team_status !== "completa" && (
+                  <span className="truncate font-semibold text-warning-foreground">{TEAM_STATUS_LABEL[r.team_status]}</span>
+                )}
               </Link>
+            ))}
+            {(busyByDay.get(d) ?? []).map((b, i) => (
+              <p
+                key={`b-${i}`}
+                className="grid gap-0.5 rounded-md border border-dashed px-2 py-1.5 text-xs text-muted-foreground"
+                title="Compromisso em outra agenda (outra organização ou equipe de outro médico). Os detalhes não aparecem aqui."
+              >
+                <span className="tabular font-semibold">{formatTimeSP(b.starts_at)}–{formatTimeSP(b.ends_at)}</span>
+                <span>Ocupado{showDoctor ? ` · ${doctorName.get(b.doctor_id) ?? ""}` : ""}</span>
+              </p>
             ))}
           </section>
         );

@@ -1,6 +1,6 @@
 // Rotas que não exigem login (mapa de telas: 1, 2, 3 e o retorno dos e-mails do Auth).
 const PUBLIC_EXACT = new Set(["/entrar", "/criar-conta", "/recuperar-senha"]);
-const PUBLIC_PREFIXES = ["/convite/", "/auth/"];
+const PUBLIC_PREFIXES = ["/convite/", "/equipe/", "/auth/"];
 
 export function isPublicPath(pathname: string) {
   if (PUBLIC_EXACT.has(pathname)) return true;

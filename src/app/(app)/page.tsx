@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, CalendarPlus, ClipboardCheck, FileCheck2, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarPlus, ClipboardCheck, FileCheck2, Users } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { CONFLICT_STATUS_LABEL, TEAM_STATUS_BADGE, TEAM_STATUS_LABEL, type ConflictStatus, type TeamStatus } from "@/lib/team";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,11 +15,12 @@ import { dayKeySP, formatTimeSP, todaySP, weekdayLabel } from "@/lib/surgeries";
 export const metadata: Metadata = { title: "Início" };
 
 const EMPTY_CARDS = [
-  { icon: Users, title: "Equipe e convites", text: "Recusas e convites pendentes da equipe.", slice: "E" },
   { icon: FileCheck2, title: "Autorizações", text: "Pedidos de autorização em andamento.", slice: "F" },
   { icon: ClipboardCheck, title: "Checklist atrasado", text: "Itens de preparo com prazo vencido.", slice: "Checklist" },
-  { icon: TriangleAlert, title: "Conflitos de agenda", text: "Choques de horário da equipe.", slice: "E" },
 ];
+
+// Prioridade do painel: recusa primeiro (modelo de dados, subestado de equipe).
+const TEAM_PRIORITY: Record<string, number> = { com_recusa: 0, conflito: 1, incompleta: 2, pendente: 3, sem_equipe: 4 };
 
 /** "Dra. Helena Moraes" → "Dra. Helena"; "Paula Santos" → "Paula". */
 function greetingName(full: string | null) {
@@ -33,7 +36,7 @@ export default async function DashboardPage() {
   const isSecretary = ctx.roles.includes("secretaria");
 
   const doctors = await patientDoctorOptions(ctx, supabase);
-  const [counts, delegations, upcoming, drafts] = await Promise.all([
+  const [counts, delegations, upcoming, drafts, attention, myInvites] = await Promise.all([
     isAdmin ? supabase.rpc("org_admin_counts", { p_org: ctx.activeOrg.organization_id }) : Promise.resolve(null),
     isSecretary
       ? supabase
@@ -60,7 +63,32 @@ export default async function DashboardPage() {
           .eq("organization_id", ctx.activeOrg.organization_id)
           .eq("status", "rascunho")
       : Promise.resolve(null),
+    doctors.length
+      ? supabase
+          .from("surgeries")
+          .select("id, code, scheduled_start, team_status, conflict_status, patient:patients(full_name, social_name)")
+          .eq("organization_id", ctx.activeOrg.organization_id)
+          .eq("status", "agendada")
+          .gte("scheduled_start", new Date().toISOString())
+          .order("scheduled_start")
+          .limit(100)
+      : Promise.resolve(null),
+    supabase.rpc("my_surgery_assignments", { p_from: new Date().toISOString() }),
   ]);
+  type Attention = {
+    id: string;
+    code: string;
+    scheduled_start: string;
+    team_status: TeamStatus | null;
+    conflict_status: ConflictStatus | null;
+    patient: { full_name: string; social_name: string | null } | null;
+  };
+  const needs = ((attention?.data as unknown as Attention[] | null) ?? [])
+    .map((r) => ({ ...r, key: r.conflict_status === "conflito" && r.team_status !== "com_recusa" ? "conflito" : (r.team_status ?? "completa") }))
+    .filter((r) => r.key !== "completa")
+    .sort((a, b) => (TEAM_PRIORITY[a.key] ?? 9) - (TEAM_PRIORITY[b.key] ?? 9) || a.scheduled_start.localeCompare(b.scheduled_start))
+    .slice(0, 8);
+  const pendingForMe = ((myInvites.data as { invite_status: string }[] | null) ?? []).filter((r) => r.invite_status === "pendente").length;
   type Upcoming = {
     id: string;
     code: string;
@@ -161,6 +189,51 @@ export default async function DashboardPage() {
                       </p>
                     </div>
                     <span className="tabular text-xs text-muted-foreground">{r.code}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {pendingForMe > 0 && (
+        <Link
+          href="/minhas-participacoes"
+          className="flex items-center gap-3 rounded-lg border border-warning-foreground/25 bg-warning px-5 py-4 text-warning-foreground hover:brightness-[0.98]"
+        >
+          <CalendarCheck className="size-5 shrink-0" aria-hidden />
+          <span className="font-semibold">
+            {pendingForMe === 1 ? "Você tem 1 convite de cirurgia para responder." : `Você tem ${pendingForMe} convites de cirurgia para responder.`}
+          </span>
+          <ArrowRight className="ml-auto size-4" aria-hidden />
+        </Link>
+      )}
+
+      {doctors.length > 0 && (
+        <section aria-labelledby="team-ops" className="grid gap-3">
+          <div>
+            <h2 id="team-ops" className="flex items-center gap-2 text-[1.0625rem] font-semibold"><Users className="size-5 text-primary" aria-hidden /> Equipe e conflitos</h2>
+            <p className="text-sm text-muted-foreground">Cirurgias agendadas que ainda precisam de atenção na equipe. Recusas aparecem primeiro.</p>
+          </div>
+          {needs.length === 0 ? (
+            <p className="rounded-lg border bg-card px-5 py-4 text-sm text-muted-foreground">Todas as equipes das próximas cirurgias estão completas e sem conflito.</p>
+          ) : (
+            <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+              {needs.map((r) => {
+                const d = dayKeySP(r.scheduled_start);
+                return (
+                  <li key={r.id} className="relative grid gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted/50 sm:grid-cols-[170px_minmax(0,1fr)_auto] sm:items-center">
+                    <p className="tabular text-sm">
+                      <span className="font-semibold">{d === today ? "Hoje" : weekdayLabel(d, "short")}</span> · {formatTimeSP(r.scheduled_start)}
+                    </p>
+                    <Link href={`/cirurgias/${r.id}?aba=equipe`} className="min-w-0 truncate font-semibold after:absolute after:inset-0 hover:text-primary">
+                      {r.patient ? displayName(r.patient) : "Paciente"} <span className="tabular text-xs font-normal text-muted-foreground">{r.code}</span>
+                    </Link>
+                    <span className="flex flex-wrap gap-1.5">
+                      {r.conflict_status === "conflito" && <Badge variant="destructive">{CONFLICT_STATUS_LABEL.conflito}</Badge>}
+                      {r.team_status && r.team_status !== "completa" && <Badge variant={TEAM_STATUS_BADGE[r.team_status]}>{TEAM_STATUS_LABEL[r.team_status]}</Badge>}
+                    </span>
                   </li>
                 );
               })}
