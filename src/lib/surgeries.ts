@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AUTH_STATUS_LABEL, DOCUMENT_KIND_LABEL, type AuthSubstatus, type DocumentKind } from "./authorizations";
+import { ITEM_STATUS_LABEL, type ChecklistItemStatus } from "./checklist";
 
 export const TZ = "America/Sao_Paulo";
 /** O Brasil não tem horário de verão desde 2019: São Paulo é sempre UTC−3. */
@@ -131,6 +132,8 @@ export const EVENT_LABEL: Record<string, string> = {
   autorizacao_item: "Item da autorização atualizado",
   documento_incluido: "Documento enviado",
   documento_removido: "Documento removido",
+  checklist_item: "Checklist atualizado",
+  checklist_item_adicionado: "Item incluído no checklist",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -159,6 +162,10 @@ export const FIELD_LABEL: Record<string, string> = {
   authorized_code: "Código autorizado",
   authorized_quantity: "Quantidade autorizada",
   document_kind: "Tipo",
+  checklist_item_status: "Situação do item",
+  checklist_due_on: "Prazo",
+  checklist_responsible: "Responsável",
+  checklist_note: "Nota do item",
 };
 
 /** "2026-12-03T13:00:00Z" → "03/12/2026 10:00" (horário de São Paulo). */
@@ -251,8 +258,9 @@ export function formatEventValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "scheduled_start" || field === "performed_at") return formatDateTimeSP(String(value));
   if (field === "authorization_status") return AUTH_STATUS_LABEL[value as AuthSubstatus] ?? String(value);
+  if (field === "checklist_item_status") return ITEM_STATUS_LABEL[value as ChecklistItemStatus] ?? String(value);
   if (field === "document_kind") return DOCUMENT_KIND_LABEL[value as DocumentKind] ?? String(value);
-  if (field === "expected_new_date" || (field.startsWith("authorization_") && /^\d{4}-\d{2}-\d{2}$/.test(String(value)))) {
+  if (field === "expected_new_date" || field === "checklist_due_on" || (field.startsWith("authorization_") && /^\d{4}-\d{2}-\d{2}$/.test(String(value)))) {
     const [y, m, d] = String(value).split("-");
     return `${d}/${m}/${y}`;
   }

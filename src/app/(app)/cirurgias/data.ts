@@ -5,6 +5,7 @@ import type { AppContext, Membership } from "@/lib/auth/dal";
 import { patientDoctorOptions, type DoctorOption } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import type { Authorization, AuthorizationItem, AuthSubstatus, DocumentKind } from "@/lib/authorizations";
+import type { ChecklistItem, ChecklistStatus } from "@/lib/checklist";
 import type { Surgery, SurgeryProcedure } from "@/lib/surgeries";
 import type { ConflictStatus, TeamMember, TeamRole, TeamStatus } from "@/lib/team";
 
@@ -20,6 +21,8 @@ export type SurgeryBundle = {
   canWrite: boolean;
   /** Subestado de autorização calculado no banco. */
   authStatus: AuthSubstatus | null;
+  /** Subestado do checklist calculado no banco ("concluido" = pronta). */
+  checklistStatus: ChecklistStatus | null;
   supabase: SupabaseClient;
 };
 
@@ -33,7 +36,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
   const { data } = await supabase
     .from("surgeries")
     .select(
-      `*, authorization_status, patient:patients(id, full_name, social_name, birth_date, active, responsible_doctor_id),
+      `*, authorization_status, checklist_status, patient:patients(id, full_name, social_name, birth_date, active, responsible_doctor_id),
        hospital:hospitals(id, name, unit, city, state),
        insurance:patient_insurances(id, card_number, valid_until, plan:payer_plans(name, payer:payers(name))),
        specialty:specialties(id, name),
@@ -49,6 +52,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
         specialty: SurgeryBundle["specialty"];
         doctor: { full_name: string | null; email: string } | null;
         authorization_status: AuthSubstatus | null;
+        checklist_status: ChecklistStatus | null;
       })
     | null;
   if (!row || row.organization_id !== ctx.activeOrg.organization_id) notFound();
@@ -62,7 +66,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
       .order("created_at"),
     patientDoctorOptions(ctx, supabase),
   ]);
-  const { patient, hospital, insurance, specialty, doctor, authorization_status, ...surgery } = row;
+  const { patient, hospital, insurance, specialty, doctor, authorization_status, checklist_status, ...surgery } = row;
   return {
     surgery: surgery as Surgery,
     patient,
@@ -74,6 +78,7 @@ export async function loadSurgery(ctx: AppContext & { activeOrg: Membership }, i
     doctors,
     canWrite: doctors.some((d) => d.doctor_id === surgery.responsible_doctor_id && d.can_write),
     authStatus: authorization_status,
+    checklistStatus: checklist_status,
     supabase,
   };
 }
@@ -200,4 +205,26 @@ export async function loadAuthorization(b: SurgeryBundle): Promise<Authorization
     items: byAuth,
     documents: (docs as SurgeryDocument[] | null) ?? [],
   };
+}
+
+export type ChecklistBundle = {
+  items: ChecklistItem[];
+  people: { id: string; name: string; roles: string[] }[];
+};
+
+/** Itens do checklist (estado efetivo e prazo calculados no banco) e quem pode ser responsável. */
+export async function loadChecklist(b: SurgeryBundle): Promise<ChecklistBundle> {
+  const [{ data: rows }, { data: members }] = await Promise.all([
+    b.supabase.rpc("surgery_checklist", { p_surgery: b.surgery.id }),
+    b.supabase
+      .from("memberships")
+      .select("user_id, roles, profile:profiles!memberships_user_id_fkey(full_name, email)")
+      .eq("organization_id", b.surgery.organization_id)
+      .eq("status", "ativo")
+      .overlaps("roles", ["medico", "secretaria"]),
+  ]);
+  const people = ((members as unknown as { user_id: string; roles: string[]; profile: { full_name: string | null; email: string } | null }[] | null) ?? [])
+    .map((m) => ({ id: m.user_id, name: m.profile?.full_name ?? m.profile?.email ?? "Pessoa", roles: m.roles }))
+    .sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
+  return { items: (rows as ChecklistItem[] | null) ?? [], people };
 }

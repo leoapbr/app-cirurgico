@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { TEAM_ROLES, TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
@@ -185,6 +186,16 @@ export default async function ConfiguracoesPage() {
             </fieldset>
           </ActionForm>
         </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-3">
+          <div className="grid gap-1">
+            <CardTitle>Checklist pré-operatório</CardTitle>
+            <CardDescription>Itens, responsáveis e prazos que toda cirurgia recebe ao ser agendada.</CardDescription>
+          </div>
+          <Link href="/configuracoes/checklist" className="text-sm font-semibold text-primary hover:underline">Configurar o modelo</Link>
+        </CardHeader>
       </Card>
 
       <Card>
