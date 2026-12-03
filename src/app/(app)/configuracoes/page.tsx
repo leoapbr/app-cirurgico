@@ -21,6 +21,7 @@ import {
   updateRequiredTeamRoles,
 } from "./actions";
 import { revokeDelegation } from "../conta/actions";
+import { updateReminderDays } from "../comunicacao/actions";
 import { InviteForm } from "./invite-form";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -132,6 +133,9 @@ export default async function ConfiguracoesPage() {
   const erasureRows = (erasures.data as ErasureRequest[] | null) ?? [];
   const { data: req } = await supabase.rpc("org_required_team_roles", { p_org: orgId });
   const requiredRoles = (req as TeamRole[] | null) ?? [];
+  const { data: orgRow } = await supabase.from("organizations").select("settings").eq("id", orgId).maybeSingle();
+  const rawDays = (orgRow as { settings: { reminder_days?: unknown } } | null)?.settings?.reminder_days;
+  const reminderDays = typeof rawDays === "number" ? rawDays : 7;
 
   const memberRows = (members.data as unknown as Member[] | null) ?? [];
   const nameById = new Map(memberRows.map((m) => [m.user_id, m.profile?.full_name ?? m.profile?.email ?? "—"]));
@@ -184,6 +188,23 @@ export default async function ConfiguracoesPage() {
                 </label>
               ))}
             </fieldset>
+          </ActionForm>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Lembretes à equipe</CardTitle>
+          <CardDescription>
+            Quem confirmou participação recebe lembretes 1 dia antes e no dia. Escolha também com quantos dias de antecedência sai o primeiro (0 desliga).
+            Hoje em modo sandbox: veja em Comunicação.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm action={updateReminderDays} submitLabel="Salvar">
+            <Field label="Primeiro lembrete (dias antes)" htmlFor="reminder_days">
+              <Input id="reminder_days" name="reminder_days" type="number" min={0} max={30} defaultValue={reminderDays} className="w-28" />
+            </Field>
           </ActionForm>
         </CardContent>
       </Card>

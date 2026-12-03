@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/utils";
 import { changePassword, grantOwnDelegation, revokeDelegation, updateProfile } from "./actions";
 import { GoogleSection } from "./google-section";
+import { PreferencesCard } from "./preferences-card";
 import { ProfessionalSection } from "./professional-section";
 
 export const metadata: Metadata = { title: "Minha conta" };
@@ -103,6 +104,7 @@ export default async function ContaPage({ searchParams }: PageProps<"/conta">) {
 
       <ProfessionalSection justLinked={sp.vinculado === "1"} />
       <GoogleSection result={typeof sp.google === "string" ? sp.google : undefined} />
+      <PreferencesCard />
 
       {(isDoctor || isSecretary) && (
         <Card className="lg:col-span-2" id="delegacoes">

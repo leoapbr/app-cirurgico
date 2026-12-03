@@ -86,10 +86,10 @@ afterAll(async () => {
 });
 
 describe("modelo da organização", () => {
-  it("organização nova já vem com os 8 itens do PRD, 3 deles automáticos", async () => {
+  it("organização nova já vem com os 12 itens (PRD + GO), 3 deles automáticos", async () => {
     const rows = await as<{ check_kind: string; title: string }>(
       medA, "select check_kind, title from checklist_template_items where organization_id = $1 order by position", [orgA]);
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(12);
     expect(rows.filter((r) => r.check_kind !== "manual").map((r) => r.check_kind).sort()).toEqual(["autorizacao", "equipe", "tuss"]);
   });
 
@@ -122,12 +122,12 @@ describe("checklist da cirurgia", () => {
     expect(await items(medA, draft)).toEqual([]);
     expect(await status(medA, draft)).toBe("sem_checklist");
     await expectDenied(as(secViewA, "select ensure_surgery_checklist($1)", [draft]));
-    expect((await as<{ n: number }>(secA, "select ensure_surgery_checklist($1) as n", [draft]))[0].n).toBe(8);
+    expect((await as<{ n: number }>(secA, "select ensure_surgery_checklist($1) as n", [draft]))[0].n).toBe(12);
     expect((await as<{ n: number }>(secA, "select ensure_surgery_checklist($1) as n", [draft]))[0].n).toBe(0);
 
     const s = await surgery();
     const list = await items(medA, s);
-    expect(list).toHaveLength(8);
+    expect(list).toHaveLength(12);
     // Item do papel médico já vem com o médico da cirurgia; prazo = dias antes.
     const tuss = list.find((i) => i.check_kind === "tuss")!;
     expect(tuss.responsible_user_id).toBe(medA.id);
