@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, CalendarDays, FileCheck2, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
+import { Bell, Building2, CalendarCheck, Megaphone, CalendarDays, FileCheck2, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { BrandName } from "@/components/brand";
 import { Select } from "@/components/ui/input";
@@ -7,16 +7,25 @@ import { rolesLabel } from "@/lib/auth/roles";
 import { NavLink } from "./nav-link";
 import { switchOrganization } from "./org-actions";
 
-function Nav({ ctx }: { ctx: AppContext }) {
+function Nav({ ctx, unread }: { ctx: AppContext; unread: number }) {
   const isAdmin = ctx.roles.includes("admin");
   return (
     <nav aria-label="Principal" className="grid gap-0.5">
       <NavLink href="/"><House aria-hidden /> Início</NavLink>
+      <NavLink href="/avisos">
+        <Bell aria-hidden /> Avisos
+        {unread > 0 && (
+          <span className="ml-auto rounded-full bg-white px-1.5 text-xs font-bold text-rail tabular">
+            {unread > 99 ? "99+" : unread}<span className="sr-only"> novos</span>
+          </span>
+        )}
+      </NavLink>
       {ctx.activeOrg && (ctx.roles.includes("medico") || ctx.roles.includes("secretaria")) && (
         <>
           <NavLink href="/agenda"><CalendarDays aria-hidden /> Agenda</NavLink>
           <NavLink href="/pacientes"><UsersRound aria-hidden /> Pacientes</NavLink>
           <NavLink href="/autorizacoes"><FileCheck2 aria-hidden /> Autorizações</NavLink>
+          <NavLink href="/comunicacao"><Megaphone aria-hidden /> Comunicação</NavLink>
         </>
       )}
       <NavLink href="/minhas-participacoes"><CalendarCheck aria-hidden /> Minhas participações</NavLink>
@@ -84,13 +93,13 @@ function UserBlock({ ctx }: { ctx: AppContext }) {
  * Barra lateral em verde de campo cirúrgico no desktop; no celular vira uma barra
  * no topo com menu recolhível (funciona sem JavaScript).
  */
-export function AppSidebar({ ctx }: { ctx: AppContext }) {
+export function AppSidebar({ ctx, unread = 0 }: { ctx: AppContext; unread?: number }) {
   return (
     <>
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 overflow-y-auto bg-rail px-4 py-6 text-rail-foreground lg:flex">
         <BrandName className="px-2 text-lg text-white" />
         <div className="px-2"><OrgBlock ctx={ctx} /></div>
-        <Nav ctx={ctx} />
+        <Nav ctx={ctx} unread={unread} />
         <div className="mt-auto px-2"><UserBlock ctx={ctx} /></div>
       </aside>
 
@@ -108,7 +117,7 @@ export function AppSidebar({ ctx }: { ctx: AppContext }) {
         </summary>
         <div className="grid gap-6 border-t border-white/10 px-4 py-5">
           <OrgBlock ctx={ctx} />
-          <Nav ctx={ctx} />
+          <Nav ctx={ctx} unread={unread} />
           <UserBlock ctx={ctx} />
         </div>
       </details>

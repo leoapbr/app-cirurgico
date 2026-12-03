@@ -8,14 +8,16 @@ Migração: `supabase/migrations/20261203000100_checklist_preoperatorio.sql` (ro
 
 ## Regras implementadas
 
-- **Modelo da organização** (`/configuracoes/checklist`): cada organização começa com os 8 itens do
-  PRD. Quem altera: médico ou administrador com verificação em duas etapas (decisão S11). Os demais
+- **Modelo da organização** (`/configuracoes/checklist`): cada organização começa com os 12 itens
+  (8 do PRD e 4 de GO incluídos na fatia G). Quem altera: médico ou administrador com verificação em duas etapas (decisão S11). Os demais
   membros veem. Itens não se apagam: desativam. Um item pode valer só para uma especialidade ou só
   para cirurgias com um procedimento.
 - **Itens padrão**: códigos TUSS definidos (médico, 10 dias antes), sala e horário confirmados com
-  o hospital (7), autorização do convênio aprovada (5), equipe confirmada (3), documentos e exames
-  reunidos (3), orientações pré-operatórias enviadas (3), paciente comunicada sobre data, horário e
-  local (2), pendências resolvidas (1). Responsável padrão: secretária, exceto TUSS.
+  o hospital (7), autorização do convênio aprovada (5), exames pré-operatórios prontos (5), risco
+  cirúrgico avaliado (médico, 5), equipe confirmada (3), documentos reunidos (pedido, guia, laudos)
+  (3), termo de consentimento assinado (médico, 2), reserva de sangue quando indicada (2),
+  orientações pré-operatórias enviadas (3), paciente comunicada sobre data, horário e local (2),
+  pendências resolvidas (1). Responsável padrão: secretária, exceto TUSS, risco cirúrgico e termo.
 - **Itens automáticos**: equipe (equipe obrigatória confirmada, fatia E), autorização (aprovada ou
   cirurgia particular, fatia F) e TUSS (todos os procedimentos com código). Ficam prontos sozinhos e
   não se marcam à mão; podem ser marcados "não se aplica" com motivo.
@@ -83,7 +85,7 @@ Nenhuma nova.
 
 ## Checklist manual (produção, após o merge)
 
-- Abrir uma cirurgia agendada: aba Checklist com 8 itens; TUSS, autorização e equipe conforme o caso.
+- Abrir uma cirurgia agendada: aba Checklist com 12 itens; TUSS, autorização e equipe conforme o caso.
 - Marcar um item como feito e outro como "não se aplica" (com motivo); ver no Histórico.
 - Mudar o prazo de um item para ontem: aparece "Checklist atrasado" no cabeçalho e no Início.
 - Incluir um item no modelo em Configurações e trazê-lo para a cirurgia.

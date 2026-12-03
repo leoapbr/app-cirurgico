@@ -26,12 +26,14 @@ import {
   type SurgeryEvent,
 } from "@/lib/surgeries";
 import { checklistProgress, dueLabel } from "@/lib/checklist";
+import type { NotificationRow } from "@/lib/communication";
 import { TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import { textareaClass } from "../../pacientes/patient-fields";
 import { cancelSurgery, performSurgery } from "../actions";
 import { AuthBadge, AuthorizationPanel, DocumentsPanel } from "../authorization-panel";
 import { ChecklistBadge, ChecklistPanel, ProgressBar } from "../checklist-panel";
+import { NOTIFICATION_COLUMNS, NotificationList } from "../../comunicacao/notification-list";
 import { loadAuthorization, loadChecklist, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
 import { TeamChips, TeamPanel } from "../team-panel";
 import { SurgeryHeader, Warnings } from "../surgery-ui";
@@ -45,6 +47,7 @@ const TABS = [
   { key: "convenio", label: "Convênio e TUSS" },
   { key: "documentos", label: "Documentos" },
   { key: "checklist", label: "Checklist" },
+  { key: "mensagens", label: "Mensagens" },
   { key: "historico", label: "Histórico" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
@@ -102,6 +105,7 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
           canConfigure={ctx.activeOrg.roles.includes("medico") || ctx.activeOrg.roles.includes("admin")}
         />
       )}
+      {tab === "mensagens" && <Mensagens b={b} />}
       {tab === "historico" && <Historico b={b} />}
     </div>
   );
@@ -453,5 +457,27 @@ async function Historico({ b }: { b: SurgeryBundle }) {
         </ol>
       </CardContent>
     </Card>
+  );
+}
+
+async function Mensagens({ b }: { b: SurgeryBundle }) {
+  const { data } = await b.supabase
+    .from("notifications")
+    .select(NOTIFICATION_COLUMNS)
+    .eq("surgery_id", b.surgery.id)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  const rows = (data as NotificationRow[] | null) ?? [];
+  const ids = [...new Set(rows.map((r) => r.recipient_user_id).filter(Boolean))] as string[];
+  const { data: people } = ids.length ? await b.supabase.from("profiles").select("id, full_name, email").in("id", ids) : { data: [] };
+  const names = new Map(((people as { id: string; full_name: string | null; email: string }[] | null) ?? []).map((p) => [p.id, p.full_name ?? p.email]));
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        Convites, lembretes à equipe, confirmações e avisos desta cirurgia, com o resultado de cada envio. E-mails e WhatsApp da fila estão em modo sandbox:
+        o envio é simulado. <Link href="/comunicacao" className="font-semibold text-primary hover:underline">Ver toda a comunicação</Link>
+      </p>
+      <NotificationList rows={rows} canAct={b.canWrite} names={names} />
+    </div>
   );
 }
