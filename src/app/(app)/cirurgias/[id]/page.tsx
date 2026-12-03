@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowRight, Ban, ClipboardCheck, History, Lock, Pencil } from "lucide-react";
+import { ArrowRight, Ban, ClipboardCheck, History, Pencil } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { Alert } from "@/components/ui/alert";
@@ -25,12 +25,14 @@ import {
   todaySP,
   type SurgeryEvent,
 } from "@/lib/surgeries";
+import { checklistProgress, dueLabel } from "@/lib/checklist";
 import { TEAM_ROLE_LABEL, type TeamRole } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import { textareaClass } from "../../pacientes/patient-fields";
 import { cancelSurgery, performSurgery } from "../actions";
 import { AuthBadge, AuthorizationPanel, DocumentsPanel } from "../authorization-panel";
-import { loadAuthorization, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
+import { ChecklistBadge, ChecklistPanel, ProgressBar } from "../checklist-panel";
+import { loadAuthorization, loadChecklist, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
 import { TeamChips, TeamPanel } from "../team-panel";
 import { SurgeryHeader, Warnings } from "../surgery-ui";
 
@@ -42,12 +44,10 @@ const TABS = [
   { key: "paciente", label: "Paciente" },
   { key: "convenio", label: "Convênio e TUSS" },
   { key: "documentos", label: "Documentos" },
+  { key: "checklist", label: "Checklist" },
   { key: "historico", label: "Histórico" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
-
-// Abas que chegam nas próximas fatias (mapa de telas, tela 9).
-const LATER = [{ icon: ClipboardCheck, label: "Checklist", slice: "checklist pré-operatório" }];
 
 export default async function CirurgiaPage({ params, searchParams }: PageProps<"/cirurgias/[id]">) {
   const { id } = await params;
@@ -88,11 +88,6 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
             {t.label}
           </Link>
         ))}
-        {LATER.map((t) => (
-          <span key={t.label} title={`Chega com ${t.slice}`} className="flex items-center gap-1.5 whitespace-nowrap px-3 py-2.5 text-sm text-muted-foreground/60">
-            {t.label} <Lock className="size-3" aria-hidden /><span className="sr-only">(em breve)</span>
-          </span>
-        ))}
       </nav>
 
       {tab === "resumo" && <Resumo b={b} />}
@@ -100,6 +95,13 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
       {tab === "paciente" && <Paciente b={b} />}
       {tab === "convenio" && <AuthorizationPanel b={b} auth={await loadAuthorization(b)} />}
       {tab === "documentos" && <DocumentsPanel b={b} auth={await loadAuthorization(b)} />}
+      {tab === "checklist" && (
+        <ChecklistPanel
+          b={b}
+          data={await loadChecklist(b)}
+          canConfigure={ctx.activeOrg.roles.includes("medico") || ctx.activeOrg.roles.includes("admin")}
+        />
+      )}
       {tab === "historico" && <Historico b={b} />}
     </div>
   );
@@ -112,7 +114,7 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
   const open = isOpen(s.status);
   // Registrar realização só depois do horário marcado (o banco confere o mesmo).
   const canPerform = b.canWrite && s.status === "agendada" && hasStarted(s.scheduled_start);
-  const team = isOpen(s.status) ? await loadTeam(b) : null;
+  const [team, checklist] = await Promise.all([isOpen(s.status) ? loadTeam(b) : null, loadChecklist(b)]);
   const now = toInputParts(new Date().toISOString());
 
   return (
@@ -230,6 +232,29 @@ async function Resumo({ b }: { b: SurgeryBundle }) {
               )}
               <Link href={`/cirurgias/${s.id}?aba=equipe`} className="font-semibold text-primary hover:underline">
                 {b.canWrite ? "Montar e acompanhar a equipe" : "Ver equipe"}
+              </Link>
+            </CardContent>
+          </Card>
+        )}
+        {checklist && checklist.items.length > 0 && (
+          <Card>
+            <CardHeader className="flex-row items-start justify-between gap-3">
+              <CardTitle>Checklist</CardTitle>
+              <ChecklistBadge status={b.checklistStatus} />
+            </CardHeader>
+            <CardContent className="grid gap-3 text-sm">
+              <ProgressBar {...checklistProgress(checklist.items)} />
+              {checklist.items
+                .filter((i) => i.effective_status === "aberto")
+                .slice(0, 3)
+                .map((i) => (
+                  <p key={i.id} className="flex items-start gap-2">
+                    <ClipboardCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span className="min-w-0">{i.title}{i.due_date && <span className="text-muted-foreground"> · {dueLabel(i.due_date, todaySP())}</span>}</span>
+                  </p>
+                ))}
+              <Link href={`/cirurgias/${s.id}?aba=checklist`} className="font-semibold text-primary hover:underline">
+                {b.canWrite ? "Abrir o checklist" : "Ver checklist"}
               </Link>
             </CardContent>
           </Card>

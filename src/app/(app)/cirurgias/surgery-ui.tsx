@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { CalendarClock, Check, Hospital, TriangleAlert, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { CHECKLIST_STATUS_BADGE, CHECKLIST_STATUS_LABEL } from "@/lib/checklist";
 import { displayName, ageLabel } from "@/lib/patients";
 import { ANONYMIZED_PATIENT_LABEL, STATUS_BADGE, STATUS_LABEL, durationLabel, formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,9 @@ export function SurgeryHeader({ b, action }: { b: SurgeryBundle; action?: ReactN
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <span className="tabular font-semibold tracking-wide text-primary">{s.code}</span>
             <StatusBadge status={s.status} />
+            {s.status === "agendada" && (b.checklistStatus === "concluido" || b.checklistStatus === "atrasado") && (
+              <Badge variant={CHECKLIST_STATUS_BADGE[b.checklistStatus]}>{CHECKLIST_STATUS_LABEL[b.checklistStatus]}</Badge>
+            )}
             <Badge variant="secondary">Fictícia</Badge>
           </p>
           <h1 className="text-[1.75rem] font-bold leading-tight">{patientName}</h1>

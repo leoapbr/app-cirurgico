@@ -9,15 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requireOrg } from "@/lib/auth/dal";
 import { patientDoctorOptions } from "@/lib/auth/permissions";
 import { authNeedsAction, type AuthSubstatus } from "@/lib/authorizations";
+import { RESPONSIBLE_ROLE_LABEL, dueLabel } from "@/lib/checklist";
 import { displayName } from "@/lib/patients";
 import { createClient } from "@/lib/supabase/server";
 import { dayKeySP, formatTimeSP, todaySP, weekdayLabel } from "@/lib/surgeries";
 
 export const metadata: Metadata = { title: "Início" };
 
-const EMPTY_CARDS = [
-  { icon: ClipboardCheck, title: "Checklist atrasado", text: "Itens de preparo com prazo vencido.", slice: "Checklist" },
-];
 
 // Prioridade do painel: recusa primeiro (modelo de dados, subestado de equipe).
 const TEAM_PRIORITY: Record<string, number> = { com_recusa: 0, conflito: 1, incompleta: 2, pendente: 3, sem_equipe: 4 };
@@ -36,7 +34,7 @@ export default async function DashboardPage() {
   const isSecretary = ctx.roles.includes("secretaria");
 
   const doctors = await patientDoctorOptions(ctx, supabase);
-  const [counts, delegations, upcoming, drafts, attention, myInvites, auths] = await Promise.all([
+  const [counts, delegations, upcoming, drafts, attention, myInvites, auths, checklist] = await Promise.all([
     isAdmin ? supabase.rpc("org_admin_counts", { p_org: ctx.activeOrg.organization_id }) : Promise.resolve(null),
     isSecretary
       ? supabase
@@ -83,6 +81,7 @@ export default async function DashboardPage() {
           .not("patient_insurance_id", "is", null)
           .limit(300)
       : Promise.resolve(null),
+    doctors.length ? supabase.rpc("checklist_pending", { p_org: ctx.activeOrg.organization_id }) : Promise.resolve(null),
   ]);
   type Attention = {
     id: string;
@@ -100,6 +99,9 @@ export default async function DashboardPage() {
   const authPending = ((auths?.data as { authorization_status: AuthSubstatus | null }[] | null) ?? []).filter((r) =>
     authNeedsAction(r.authorization_status),
   ).length;
+  type Pending = { surgery_id: string; surgery_code: string; item_id: string; title: string; due_date: string; overdue: boolean; responsible_role: "medico" | "secretaria"; responsible_name: string | null };
+  const checklistItems = (checklist?.data as Pending[] | null) ?? [];
+  const checklistLate = checklistItems.filter((i) => i.overdue).length;
   const pendingForMe = ((myInvites.data as { invite_status: string }[] | null) ?? []).filter((r) => r.invite_status === "pendente").length;
   type Upcoming = {
     id: string;
@@ -257,7 +259,7 @@ export default async function DashboardPage() {
       <section aria-labelledby="ops" className="grid gap-3">
         <div>
           <h2 id="ops" className="text-[1.0625rem] font-semibold">Painel operacional</h2>
-          <p className="text-sm text-muted-foreground">Pendências do dia a dia. O checklist entra na próxima etapa.</p>
+          <p className="text-sm text-muted-foreground">Pendências de autorização e de preparo das cirurgias que você acompanha.</p>
         </div>
         <ul className="divide-y rounded-lg border bg-card">
           {doctors.length > 0 && (
@@ -276,18 +278,41 @@ export default async function DashboardPage() {
               {authPending > 0 ? <Badge variant="warning" className="tabular">{authPending}</Badge> : <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
             </li>
           )}
-          {EMPTY_CARDS.map(({ icon: Icon, title, text, slice }) => (
-            <li key={title} className="flex items-start gap-4 px-5 py-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-primary">
-                <Icon className="size-[18px]" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold">{title}</p>
-                <p className="text-sm text-muted-foreground">{text}</p>
+          {doctors.length > 0 && (
+            <li className="grid gap-3 px-5 py-4">
+              <div className="flex items-start gap-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-secondary text-primary">
+                  <ClipboardCheck className="size-[18px]" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">Checklist pré-operatório</p>
+                  <p className="text-sm text-muted-foreground">
+                    {checklistItems.length === 0
+                      ? "Nenhum item vencido ou vencendo nos próximos 3 dias."
+                      : checklistLate > 0
+                        ? `${checklistLate} ${checklistLate === 1 ? "item com prazo vencido" : "itens com prazo vencido"}${checklistItems.length > checklistLate ? ` e ${checklistItems.length - checklistLate} vencendo em até 3 dias` : ""}.`
+                        : `${checklistItems.length} ${checklistItems.length === 1 ? "item vence" : "itens vencem"} em até 3 dias.`}
+                  </p>
+                </div>
+                {checklistLate > 0 && <Badge variant="destructive" className="tabular">{checklistLate}</Badge>}
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground" title={`Fatia ${slice} do plano`}>Em breve</span>
+              {checklistItems.length > 0 && (
+                <ul className="grid gap-1.5 pl-[3.25rem] text-sm">
+                  {checklistItems.slice(0, 6).map((i) => (
+                    <li key={i.item_id} className="flex flex-wrap items-baseline gap-x-2">
+                      <Link href={`/cirurgias/${i.surgery_id}?aba=checklist#item-${i.item_id}`} className="font-semibold hover:text-primary">
+                        {i.title}
+                      </Link>
+                      <span className="tabular text-xs text-muted-foreground">{i.surgery_code}</span>
+                      <span className={i.overdue ? "text-destructive" : "text-muted-foreground"}>· {dueLabel(i.due_date, today)}</span>
+                      <span className="text-muted-foreground">· {i.responsible_name ?? RESPONSIBLE_ROLE_LABEL[i.responsible_role]}</span>
+                    </li>
+                  ))}
+                  {checklistItems.length > 6 && <li className="text-muted-foreground">e mais {checklistItems.length - 6}…</li>}
+                </ul>
+              )}
             </li>
-          ))}
+          )}
         </ul>
       </section>
     </div>
