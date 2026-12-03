@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { BellRing, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Stat } from "@/components/stat";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -223,16 +224,6 @@ export default async function AcompanhamentoPage({ searchParams }: PageProps<"/a
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Stat({ label, value, hint, tone }: { label: string; value: number | string; hint?: string; tone?: "alert" | "warn" }) {
-  return (
-    <div className={cn("rounded-lg border bg-card px-4 py-3", tone === "alert" && "border-destructive/40", tone === "warn" && "border-warning-foreground/40")}>
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className={cn("tabular text-2xl font-bold", tone === "alert" && "text-destructive")}>{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }

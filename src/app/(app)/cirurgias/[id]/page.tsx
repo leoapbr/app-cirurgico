@@ -34,7 +34,8 @@ import { cancelSurgery, performSurgery } from "../actions";
 import { AuthBadge, AuthorizationPanel, DocumentsPanel } from "../authorization-panel";
 import { ChecklistBadge, ChecklistPanel, ProgressBar } from "../checklist-panel";
 import { NOTIFICATION_COLUMNS, NotificationList } from "../../comunicacao/notification-list";
-import { loadAuthorization, loadChecklist, loadFollowup, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
+import { BillingPanel } from "../billing-panel";
+import { loadAuthorization, loadBilling, loadChecklist, loadFollowup, loadSurgery, loadTeam, loadWarnings, type SurgeryBundle } from "../data";
 import { FollowupPanel } from "../followup-panel";
 import { TeamChips, TeamPanel } from "../team-panel";
 import { SurgeryHeader, Warnings } from "../surgery-ui";
@@ -49,6 +50,7 @@ const TABS = [
   { key: "documentos", label: "Documentos" },
   { key: "checklist", label: "Checklist" },
   { key: "pos-alta", label: "Pós-alta" },
+  { key: "faturamento", label: "Faturamento" },
   { key: "mensagens", label: "Mensagens" },
   { key: "historico", label: "Histórico" },
 ] as const;
@@ -108,6 +110,9 @@ export default async function CirurgiaPage({ params, searchParams }: PageProps<"
         />
       )}
       {tab === "pos-alta" && <FollowupPanel b={b} data={await loadFollowup(b)} />}
+      {tab === "faturamento" && (
+        <BillingPanel b={b} data={await loadBilling(b)} canConfigure={ctx.activeOrg.roles.includes("medico") || ctx.activeOrg.roles.includes("admin")} />
+      )}
       {tab === "mensagens" && <Mensagens b={b} />}
       {tab === "historico" && <Historico b={b} />}
     </div>

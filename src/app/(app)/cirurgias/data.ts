@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Authorization, AuthorizationItem, AuthSubstatus, DocumentKind } from "@/lib/authorizations";
 import type { ChecklistItem, ChecklistStatus } from "@/lib/checklist";
 import type { FollowupAlert, FollowupTask, PatientSurvey } from "@/lib/followup";
+import type { BillingGlosa, BillingPayment, Honorarium, HonorariumPayout, SurgeryBilling } from "@/lib/finance";
 import type { Surgery, SurgeryProcedure } from "@/lib/surgeries";
 import type { ConflictStatus, TeamMember, TeamRole, TeamStatus } from "@/lib/team";
 
@@ -293,4 +294,31 @@ async function loadChecklistPeople(b: SurgeryBundle) {
   return ((members as unknown as { user_id: string; roles: string[]; profile: { full_name: string | null; email: string } | null }[] | null) ?? [])
     .map((m) => ({ id: m.user_id, name: m.profile?.full_name ?? m.profile?.email ?? "Pessoa", roles: m.roles }))
     .sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
+}
+
+export type BillingBundle = {
+  billing: SurgeryBilling | null;
+  payments: BillingPayment[];
+  glosas: BillingGlosa[];
+  honorariums: Honorarium[];
+  payouts: HonorariumPayout[];
+};
+
+/** Conta, recebimentos, glosas e honorários da cirurgia (aba Faturamento). */
+export async function loadBilling(b: SurgeryBundle): Promise<BillingBundle> {
+  const id = b.surgery.id;
+  const [{ data: billing }, { data: payments }, { data: glosas }, { data: hon }, { data: payouts }] = await Promise.all([
+    b.supabase.rpc("surgery_billing", { p_surgery: id }),
+    b.supabase.from("billing_payments").select("id, received_on, amount, note, created_at").eq("surgery_id", id).order("received_on").order("created_at"),
+    b.supabase.from("billing_glosas").select("*").eq("surgery_id", id).order("created_at"),
+    b.supabase.rpc("surgery_honorariums", { p_surgery: id }),
+    b.supabase.from("honorarium_payouts").select("id, professional_id, paid_on, amount, note").eq("surgery_id", id).order("paid_on"),
+  ]);
+  return {
+    billing: (billing as SurgeryBilling[] | null)?.[0] ?? null,
+    payments: (payments as BillingPayment[] | null) ?? [],
+    glosas: (glosas as BillingGlosa[] | null) ?? [],
+    honorariums: (hon as Honorarium[] | null) ?? [],
+    payouts: (payouts as HonorariumPayout[] | null) ?? [],
+  };
 }
