@@ -37,6 +37,8 @@ export const TEMPLATE_LABEL: Record<string, string> = {
   cirurgia_cancelada: "Cirurgia cancelada",
   cirurgia_reagendada: "Cirurgia reagendada",
   checklist_prazo: "Prazo do checklist",
+  pesquisa_pos_alta: "Pesquisa pós-alta",
+  alerta_pos_alta: "Alerta do pós-alta",
 };
 
 export type NotificationRow = {
@@ -57,6 +59,12 @@ export type NotificationRow = {
   sent_at: string | null;
   read_at: string | null;
   created_at: string;
+};
+
+const ALERT_TEXT: Record<string, string> = {
+  sintoma: "A paciente relatou sintoma que pede avaliação",
+  contato: "A paciente pediu contato da equipe",
+  duvida: "A paciente enviou uma dúvida",
 };
 
 const s = (v: unknown, fallback = "—") => (typeof v === "string" && v.trim() ? v : fallback);
@@ -93,6 +101,13 @@ export function renderNotification(template: string, p: Record<string, unknown>)
         title: `${p.overdue ? "Vencido" : "Vence amanhã"}: ${s(p.item)}`,
         body: `Checklist da cirurgia ${s(p.code)}, prazo ${s(p.due)}.`,
       };
+    case "pesquisa_pos_alta":
+      return { title: "Pesquisa pós-alta enviada à paciente", body: `Convite de ${s(p.org)} para responder até ${s(p.expires)}, por link seguro.` };
+    case "alerta_pos_alta":
+      return {
+        title: `Alerta do pós-alta: cirurgia ${s(p.code)}`,
+        body: `${ALERT_TEXT[String(p.kind)] ?? "A resposta da pesquisa pede atenção"}. Veja na aba Pós-alta.`,
+      };
     default:
       return { title: TEMPLATE_LABEL[template] ?? template, body: "" };
   }
@@ -104,6 +119,7 @@ export function notificationHref(n: Pick<NotificationRow, "template" | "surgery_
   if (!isManager) return "/minhas-participacoes";
   if (n.template === "checklist_prazo") return `/cirurgias/${n.surgery_id}?aba=checklist`;
   if (n.template === "equipe_respondeu") return `/cirurgias/${n.surgery_id}?aba=equipe`;
+  if (n.template === "alerta_pos_alta") return `/cirurgias/${n.surgery_id}?aba=pos-alta`;
   return `/cirurgias/${n.surgery_id}`;
 }
 

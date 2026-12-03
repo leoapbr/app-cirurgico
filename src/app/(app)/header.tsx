@@ -1,4 +1,4 @@
-import { Bell, Building2, CalendarCheck, Megaphone, CalendarDays, FileCheck2, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
+import { Banknote, Bell, Building2, CalendarCheck, HeartPulse, Megaphone, CalendarDays, FileCheck2, House, LibraryBig, LogOut, Settings, Stethoscope, UserRound, UsersRound } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { BrandName } from "@/components/brand";
 import { Select } from "@/components/ui/input";
@@ -25,7 +25,15 @@ function Nav({ ctx, unread }: { ctx: AppContext; unread: number }) {
           <NavLink href="/agenda"><CalendarDays aria-hidden /> Agenda</NavLink>
           <NavLink href="/pacientes"><UsersRound aria-hidden /> Pacientes</NavLink>
           <NavLink href="/autorizacoes"><FileCheck2 aria-hidden /> Autorizações</NavLink>
+          <NavLink href="/acompanhamento"><HeartPulse aria-hidden /> Pós-alta</NavLink>
+          <NavLink href="/financeiro"><Banknote aria-hidden /> Financeiro</NavLink>
           <NavLink href="/comunicacao"><Megaphone aria-hidden /> Comunicação</NavLink>
+        </>
+      )}
+      {ctx.activeOrg && isAdmin && !ctx.roles.includes("medico") && !ctx.roles.includes("secretaria") && (
+        <>
+          <NavLink href="/acompanhamento"><HeartPulse aria-hidden /> Pós-alta (números)</NavLink>
+          <NavLink href="/financeiro"><Banknote aria-hidden /> Financeiro (números)</NavLink>
         </>
       )}
       <NavLink href="/minhas-participacoes"><CalendarCheck aria-hidden /> Minhas participações</NavLink>

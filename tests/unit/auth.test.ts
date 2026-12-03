@@ -19,11 +19,11 @@ describe("safeNext (evita open redirect)", () => {
 });
 
 describe("rotas públicas", () => {
-  it("libera só login, cadastro, recuperação, convite e retorno de e-mail", () => {
-    for (const p of ["/entrar", "/criar-conta", "/recuperar-senha", "/convite/xyz", "/auth/confirm"]) {
+  it("libera só login, cadastro, recuperação, convite, pesquisa pós-alta e retorno de e-mail", () => {
+    for (const p of ["/entrar", "/criar-conta", "/recuperar-senha", "/convite/xyz", "/pesquisa/abc", "/auth/confirm"]) {
       expect(isPublicPath(p)).toBe(true);
     }
-    for (const p of ["/", "/configuracoes", "/conta", "/organizacoes", "/mfa", "/redefinir-senha", "/entrarx", "/convite"]) {
+    for (const p of ["/", "/configuracoes", "/conta", "/organizacoes", "/mfa", "/redefinir-senha", "/entrarx", "/convite", "/pesquisa", "/acompanhamento"]) {
       expect(isPublicPath(p)).toBe(false);
     }
   });

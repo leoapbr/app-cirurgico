@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AUTH_STATUS_LABEL, DOCUMENT_KIND_LABEL, type AuthSubstatus, type DocumentKind } from "./authorizations";
 import { ITEM_STATUS_LABEL, type ChecklistItemStatus } from "./checklist";
+import { BILLING_STATUS_LABEL, type BillingStatus } from "./finance";
 
 export const TZ = "America/Sao_Paulo";
 /** O Brasil não tem horário de verão desde 2019: São Paulo é sempre UTC−3. */
@@ -134,6 +135,20 @@ export const EVENT_LABEL: Record<string, string> = {
   documento_removido: "Documento removido",
   checklist_item: "Checklist atualizado",
   checklist_item_adicionado: "Item incluído no checklist",
+  alta_registrada: "Alta registrada",
+  alta_corrigida: "Data da alta corrigida",
+  pesquisa_enviada: "Pesquisa pós-alta enviada",
+  pesquisa_respondida: "Pesquisa pós-alta respondida",
+  alerta_resolvido: "Alerta do pós-alta resolvido",
+  tarefa_criada: "Tarefa de acompanhamento criada",
+  tarefa: "Tarefa de acompanhamento atualizada",
+  faturamento: "Faturamento atualizado",
+  recebimento_registrado: "Recebimento registrado",
+  recebimento_removido: "Recebimento removido",
+  glosa_registrada: "Glosa registrada",
+  glosa_atualizada: "Glosa atualizada",
+  honorario_pago: "Pagamento de honorário registrado",
+  honorario_removido: "Pagamento de honorário removido",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -166,6 +181,14 @@ export const FIELD_LABEL: Record<string, string> = {
   checklist_due_on: "Prazo",
   checklist_responsible: "Responsável",
   checklist_note: "Nota do item",
+  discharged_at: "Alta",
+  task_status: "Situação da tarefa",
+  billing_expected_amount: "Valor previsto",
+  billing_billed_amount: "Valor faturado",
+  billing_billed_on: "Faturado em",
+  billing_protocol: "Protocolo da conta",
+  billing_in_analysis: "Em análise",
+  billing_status: "Situação da conta",
 };
 
 /** "2026-12-03T13:00:00Z" → "03/12/2026 10:00" (horário de São Paulo). */
@@ -256,11 +279,16 @@ export function monthLabel(day: string) {
 /** Valor do histórico em texto (datas em São Paulo, enums com rótulo). */
 export function formatEventValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
-  if (field === "scheduled_start" || field === "performed_at") return formatDateTimeSP(String(value));
+  if (field === "scheduled_start" || field === "performed_at" || field === "discharged_at") return formatDateTimeSP(String(value));
+  if (field === "billing_expected_amount" || field === "billing_billed_amount") {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value));
+  }
+  if (field === "billing_status") return BILLING_STATUS_LABEL[value as BillingStatus] ?? String(value);
+  if (field === "task_status") return ({ aberta: "Aberta", concluida: "Concluída", cancelada: "Cancelada" } as Record<string, string>)[String(value)] ?? String(value);
   if (field === "authorization_status") return AUTH_STATUS_LABEL[value as AuthSubstatus] ?? String(value);
   if (field === "checklist_item_status") return ITEM_STATUS_LABEL[value as ChecklistItemStatus] ?? String(value);
   if (field === "document_kind") return DOCUMENT_KIND_LABEL[value as DocumentKind] ?? String(value);
-  if (field === "expected_new_date" || field === "checklist_due_on" || (field.startsWith("authorization_") && /^\d{4}-\d{2}-\d{2}$/.test(String(value)))) {
+  if (field === "expected_new_date" || field === "checklist_due_on" || field === "billing_billed_on" || (field.startsWith("authorization_") && /^\d{4}-\d{2}-\d{2}$/.test(String(value)))) {
     const [y, m, d] = String(value).split("-");
     return `${d}/${m}/${y}`;
   }
