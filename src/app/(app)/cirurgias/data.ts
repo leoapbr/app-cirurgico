@@ -6,6 +6,7 @@ import { patientDoctorOptions, type DoctorOption } from "@/lib/auth/permissions"
 import { createClient } from "@/lib/supabase/server";
 import type { Authorization, AuthorizationItem, AuthSubstatus, DocumentKind } from "@/lib/authorizations";
 import type { ChecklistItem, ChecklistStatus } from "@/lib/checklist";
+import type { FollowupAlert, FollowupTask, PatientSurvey } from "@/lib/followup";
 import type { Surgery, SurgeryProcedure } from "@/lib/surgeries";
 import type { ConflictStatus, TeamMember, TeamRole, TeamStatus } from "@/lib/team";
 
@@ -227,4 +228,69 @@ export async function loadChecklist(b: SurgeryBundle): Promise<ChecklistBundle> 
     .map((m) => ({ id: m.user_id, name: m.profile?.full_name ?? m.profile?.email ?? "Pessoa", roles: m.roles }))
     .sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
   return { items: (rows as ChecklistItem[] | null) ?? [], people };
+}
+
+export type FollowupBundle = {
+  discharge: { discharged_at: string; note: string | null; recorded_by: string | null } | null;
+  survey: PatientSurvey | null;
+  alert: FollowupAlert | null;
+  tasks: FollowupTask[];
+  optOut: boolean;
+  /** Por onde a pesquisa sairia: e-mail, WhatsApp ou nada (sem contato). */
+  channel: "email" | "whatsapp" | null;
+  people: { id: string; name: string; roles: string[] }[];
+  names: Map<string, string>;
+};
+
+/** Alta, pesquisa, alerta e tarefas da cirurgia (aba Pós-alta). */
+export async function loadFollowup(b: SurgeryBundle): Promise<FollowupBundle> {
+  const id = b.surgery.id;
+  const [{ data: discharge }, { data: survey }, { data: alert }, { data: tasks }, { data: patient }, { data: channel }, checklist] = await Promise.all([
+    b.supabase.from("surgery_discharges").select("discharged_at, note, recorded_by").eq("surgery_id", id).maybeSingle(),
+    b.supabase
+      .from("patient_surveys")
+      .select("id, status, scheduled_for, channel, sent_at, expires_at, answered_at, questions, answers, status_note")
+      .eq("surgery_id", id)
+      .maybeSingle(),
+    b.supabase.from("followup_alerts").select("*").eq("surgery_id", id).maybeSingle(),
+    b.supabase.from("followup_tasks").select("*").eq("surgery_id", id).order("status").order("due_on", { nullsFirst: false }).order("created_at"),
+    b.surgery.patient_id
+      ? b.supabase.from("patients").select("survey_opt_out").eq("id", b.surgery.patient_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    b.supabase.rpc("survey_channel", { p_surgery: id }),
+    loadChecklistPeople(b),
+  ]);
+  const a = alert as FollowupAlert | null;
+  const t = (tasks as FollowupTask[] | null) ?? [];
+  const p = patient as { survey_opt_out: boolean } | null;
+  const ids = [...new Set([a?.seen_by, a?.resolved_by, ...t.map((x) => x.responsible_user_id), ...t.map((x) => x.done_by),
+    (discharge as { recorded_by: string | null } | null)?.recorded_by].filter(Boolean))] as string[];
+  const names = new Map(checklist.map((x) => [x.id, x.name]));
+  const missing = ids.filter((x) => !names.has(x));
+  if (missing.length) {
+    const { data: people } = await b.supabase.from("profiles").select("id, full_name, email").in("id", missing);
+    for (const x of (people as { id: string; full_name: string | null; email: string }[] | null) ?? []) names.set(x.id, x.full_name ?? x.email);
+  }
+  return {
+    discharge: discharge as FollowupBundle["discharge"],
+    survey: survey as PatientSurvey | null,
+    alert: a,
+    tasks: t,
+    optOut: Boolean(p?.survey_opt_out),
+    channel: (channel as "email" | "whatsapp" | null) ?? null,
+    people: checklist,
+    names,
+  };
+}
+
+async function loadChecklistPeople(b: SurgeryBundle) {
+  const { data: members } = await b.supabase
+    .from("memberships")
+    .select("user_id, roles, profile:profiles!memberships_user_id_fkey(full_name, email)")
+    .eq("organization_id", b.surgery.organization_id)
+    .eq("status", "ativo")
+    .overlaps("roles", ["medico", "secretaria"]);
+  return ((members as unknown as { user_id: string; roles: string[]; profile: { full_name: string | null; email: string } | null }[] | null) ?? [])
+    .map((m) => ({ id: m.user_id, name: m.profile?.full_name ?? m.profile?.email ?? "Pessoa", roles: m.roles }))
+    .sort((x, y) => x.name.localeCompare(y.name, "pt-BR"));
 }

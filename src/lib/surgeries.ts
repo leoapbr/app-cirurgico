@@ -134,6 +134,13 @@ export const EVENT_LABEL: Record<string, string> = {
   documento_removido: "Documento removido",
   checklist_item: "Checklist atualizado",
   checklist_item_adicionado: "Item incluído no checklist",
+  alta_registrada: "Alta registrada",
+  alta_corrigida: "Data da alta corrigida",
+  pesquisa_enviada: "Pesquisa pós-alta enviada",
+  pesquisa_respondida: "Pesquisa pós-alta respondida",
+  alerta_resolvido: "Alerta do pós-alta resolvido",
+  tarefa_criada: "Tarefa de acompanhamento criada",
+  tarefa: "Tarefa de acompanhamento atualizada",
 };
 
 export const FIELD_LABEL: Record<string, string> = {
@@ -166,6 +173,8 @@ export const FIELD_LABEL: Record<string, string> = {
   checklist_due_on: "Prazo",
   checklist_responsible: "Responsável",
   checklist_note: "Nota do item",
+  discharged_at: "Alta",
+  task_status: "Situação da tarefa",
 };
 
 /** "2026-12-03T13:00:00Z" → "03/12/2026 10:00" (horário de São Paulo). */
@@ -256,7 +265,8 @@ export function monthLabel(day: string) {
 /** Valor do histórico em texto (datas em São Paulo, enums com rótulo). */
 export function formatEventValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
-  if (field === "scheduled_start" || field === "performed_at") return formatDateTimeSP(String(value));
+  if (field === "scheduled_start" || field === "performed_at" || field === "discharged_at") return formatDateTimeSP(String(value));
+  if (field === "task_status") return ({ aberta: "Aberta", concluida: "Concluída", cancelada: "Cancelada" } as Record<string, string>)[String(value)] ?? String(value);
   if (field === "authorization_status") return AUTH_STATUS_LABEL[value as AuthSubstatus] ?? String(value);
   if (field === "checklist_item_status") return ITEM_STATUS_LABEL[value as ChecklistItemStatus] ?? String(value);
   if (field === "document_kind") return DOCUMENT_KIND_LABEL[value as DocumentKind] ?? String(value);
