@@ -3,6 +3,7 @@ type Input = {
   vercelEnv?: string | null;
   vercelBranchUrl?: string | null;
   vercelUrl?: string | null;
+  vercelProductionUrl?: string | null;
   host?: string | null;
   proto?: string | null;
 };
@@ -17,6 +18,8 @@ export function resolveSiteUrl(i: Input): string {
   // Em preview, o endereço fixo do branch; senão o do próprio deploy.
   if (i.vercelEnv === "preview" && i.vercelBranchUrl) return `https://${i.vercelBranchUrl}`;
   if (i.vercelUrl && i.vercelEnv !== "production") return `https://${i.vercelUrl}`;
+  // Em produção, o domínio fixo do projeto: links de convite não dependem do cabeçalho Host.
+  if (i.vercelEnv === "production" && i.vercelProductionUrl) return `https://${strip(i.vercelProductionUrl)}`;
   if (i.host && /^[a-z0-9.-]+(:\d+)?$/i.test(i.host)) {
     const proto = i.proto === "http" ? "http" : i.host.startsWith("localhost") ? "http" : "https";
     return `${proto}://${i.host}`;

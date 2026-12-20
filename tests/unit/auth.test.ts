@@ -11,6 +11,11 @@ describe("safeNext (evita open redirect)", () => {
     ["//malicioso.example", "/"],
     ["/\\malicioso.example", "/"],
     ["/ok\r\nSet-Cookie: x", "/"],
+    ["/\t/malicioso.example", "/"],
+    ["/\u0009/malicioso.example/login", "/"],
+    ["/ /malicioso.example", "/"],
+    ["/%2F%2Fmalicioso.example", "/%2F%2Fmalicioso.example"],
+    ["/agenda?vista=semana#hoje", "/agenda?vista=semana#hoje"],
     [undefined, "/"],
     [42, "/"],
   ])("%s → %s", (input, expected) => {
