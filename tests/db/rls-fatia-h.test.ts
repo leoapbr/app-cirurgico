@@ -75,6 +75,9 @@ beforeAll(async () => {
     await addMember(adminA, orgA, u, [r]);
   }
   await addMember(adminB, orgB, medB, ["medico"]);
+  // O envio começa desligado; estes testes usam o envio ligado.
+  await as(medA, "select set_survey_sending($1, true)", [orgA]);
+  await as(medB, "select set_survey_sending($1, true)", [orgB]);
   const del = "insert into delegations (organization_id, secretary_user_id, doctor_user_id, scope) values ($1, $2, $3, $4)";
   await as(medA, del, [orgA, secA.id, medA.id, "operar"]);
   await as(medA, del, [orgA, secViewA.id, medA.id, "ver"]);
@@ -303,5 +306,37 @@ describe("tarefas e painel", () => {
     expect(adm.pesquisas_enviadas).toBe(m.pesquisas_enviadas);
     expect(await as(adminA, "select id from patient_surveys")).toEqual([]);
     expect(await as(medB, "select * from followup_summary($1)", [orgA])).toEqual([]);
+  });
+});
+
+describe("chave de envio do questionário", () => {
+  it("começa desligada; desligada não agenda, cancela as agendadas e recusa reenvio; só médico ou admin com MFA muda", async () => {
+    const fresh = await createOrg(adminB, "Organização nova H (fictícia)");
+    expect((await as<{ on: boolean }>(adminB, "select survey_sending_enabled($1) as on", [fresh]))[0].on).toBe(false);
+    expect((await as<{ on: boolean }>(medB, "select survey_sending_enabled($1) as on", [orgA]))[0].on).toBe(false);
+
+    await expectDenied(as(secA, "select set_survey_sending($1, false)", [orgA]));
+    await expectDenied(as(adminA, "select set_survey_sending($1, false)", [orgA]));
+    await expectDenied(as(medB, "select set_survey_sending($1, false)", [orgA]));
+
+    // Uma agendada antes de desligar é cancelada na rodada seguinte.
+    const pending = await performed();
+    await as(secA, "select record_discharge($1, now() - interval '1 hour')", [pending]);
+    expect((await survey(pending)).status).toBe("agendada");
+    await asAal2(adminA, "select set_survey_sending($1, false)", [orgA]);
+    expect((await as<{ on: boolean }>(secA, "select survey_sending_enabled($1) as on", [orgA]))[0].on).toBe(false);
+    await superQuery("update patient_surveys set scheduled_for = now() - interval '1 minute' where surgery_id = $1", [pending]);
+    await sendDue();
+    expect((await survey(pending)).status).toBe("cancelada");
+
+    // Desligada: a alta é registrada, mas sem pesquisa; reenviar é recusado.
+    const s = await performed();
+    expect((await as<{ r: string }>(secA, "select record_discharge($1, now() - interval '1 hour') as r", [s]))[0].r).toBe("sem_pesquisa");
+    expect(await survey(s)).toBeUndefined();
+    expect((await expectDenied(as(secA, "select send_survey_now($1)", [pending]))).message).toMatch(/desativado/);
+
+    // Religada: o reenvio volta a funcionar.
+    await as(medA, "select set_survey_sending($1, true)", [orgA]);
+    expect(["enviada", "sem_contato"]).toContain((await as<{ r: string }>(secA, "select send_survey_now($1) as r", [pending]))[0].r);
   });
 });

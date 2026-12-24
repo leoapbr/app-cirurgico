@@ -239,6 +239,8 @@ export type FollowupBundle = {
   optOut: boolean;
   /** Por onde a pesquisa sairia: e-mail, WhatsApp ou nada (sem contato). */
   channel: "email" | "whatsapp" | null;
+  /** Envio do questionário ligado na organização. */
+  sendingEnabled: boolean;
   people: { id: string; name: string; roles: string[] }[];
   names: Map<string, string>;
 };
@@ -246,7 +248,7 @@ export type FollowupBundle = {
 /** Alta, pesquisa, alerta e tarefas da cirurgia (aba Pós-alta). */
 export async function loadFollowup(b: SurgeryBundle): Promise<FollowupBundle> {
   const id = b.surgery.id;
-  const [{ data: discharge }, { data: survey }, { data: alert }, { data: tasks }, { data: patient }, { data: channel }, checklist] = await Promise.all([
+  const [{ data: discharge }, { data: survey }, { data: alert }, { data: tasks }, { data: patient }, { data: channel }, checklist, { data: sending }] = await Promise.all([
     b.supabase.from("surgery_discharges").select("discharged_at, note, recorded_by").eq("surgery_id", id).maybeSingle(),
     b.supabase
       .from("patient_surveys")
@@ -260,6 +262,7 @@ export async function loadFollowup(b: SurgeryBundle): Promise<FollowupBundle> {
       : Promise.resolve({ data: null }),
     b.supabase.rpc("survey_channel", { p_surgery: id }),
     loadChecklistPeople(b),
+    b.supabase.rpc("survey_sending_enabled", { p_org: b.surgery.organization_id }),
   ]);
   const a = alert as FollowupAlert | null;
   const t = (tasks as FollowupTask[] | null) ?? [];
@@ -279,6 +282,7 @@ export async function loadFollowup(b: SurgeryBundle): Promise<FollowupBundle> {
     tasks: t,
     optOut: Boolean(p?.survey_opt_out),
     channel: (channel as "email" | "whatsapp" | null) ?? null,
+    sendingEnabled: sending === true,
     people: checklist,
     names,
   };

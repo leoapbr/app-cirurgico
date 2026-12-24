@@ -6,6 +6,11 @@ o provedor oficial não está ligado, a secretária copia o link e manda à mão
 
 ## Regras implementadas
 
+- **Chave de envio** (topo de `/configuracoes/pesquisa`, desde 2026-12-24): o envio do questionário
+  começa **desativado** em toda organização. Desativado, a alta é registrada normalmente, mas a
+  pesquisa não é agendada, as já agendadas são canceladas e "Enviar agora" é recusado; pesquisas já
+  enviadas continuam valendo. Quem liga e desliga: médico ou admin com verificação em duas etapas.
+
 - **Alta** (aba Pós-alta da cirurgia): só em cirurgia realizada, nunca no futuro nem antes da
   cirurgia. Pode ser corrigida; o histórico registra a alta e cada correção. Quem registra: médico
   responsável ou secretária com delegação "operar".

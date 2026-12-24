@@ -36,7 +36,7 @@ export function FollowupPanel({ b, data }: { b: SurgeryBundle; data: FollowupBun
     );
   }
   const today = todaySP();
-  const canResend = data.survey && !["enviada", "respondida"].includes(data.survey.status);
+  const canResend = data.sendingEnabled && data.survey && !["enviada", "respondida"].includes(data.survey.status);
 
   return (
     <div className="grid gap-6">
@@ -71,7 +71,13 @@ export function FollowupPanel({ b, data }: { b: SurgeryBundle; data: FollowupBun
         </CardHeader>
         <CardContent className="grid gap-4">
           {!s.patient_id && <Alert>Paciente excluída a pedido dela: não há pesquisa.</Alert>}
-          {s.patient_id && !data.survey && <p className="text-sm text-muted-foreground">A pesquisa é agendada quando a alta for registrada.</p>}
+          {!data.sendingEnabled && (
+            <Alert>
+              O envio do questionário está desativado nesta organização: nenhuma pesquisa nova sai.{" "}
+              <Link href="/configuracoes/pesquisa" className="font-semibold underline">Ativar o envio</Link>
+            </Alert>
+          )}
+          {data.sendingEnabled && s.patient_id && !data.survey && <p className="text-sm text-muted-foreground">A pesquisa é agendada quando a alta for registrada.</p>}
           {data.survey && (
             <div className="grid gap-1">
               <p className="flex flex-wrap items-center gap-2">

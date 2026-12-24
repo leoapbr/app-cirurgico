@@ -25,7 +25,7 @@ const SURVEY_RESULT: Record<string, string> = {
   agendada: "Alta registrada. A pesquisa sai no dia seguinte à alta, às 9h.",
   enviada: "Alta registrada. A pesquisa já tinha sido enviada e continua valendo.",
   respondida: "Alta corrigida. A pesquisa já foi respondida.",
-  sem_pesquisa: "Alta registrada. Sem paciente vinculada, não há pesquisa.",
+  sem_pesquisa: "Alta registrada. Não há pesquisa: o envio do questionário está desativado ou a cirurgia não tem paciente vinculada.",
 };
 
 export async function recordDischarge(_: FormState, formData: FormData): Promise<FormState> {
