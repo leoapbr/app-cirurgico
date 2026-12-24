@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { BellRing } from "lucide-react";
+import { BellRing, Send, SendHorizontal } from "lucide-react";
 import { ActionForm } from "@/components/action-form";
 import { Field } from "@/components/field";
 import { PageHeader } from "@/components/page-header";
@@ -12,7 +12,7 @@ import { requireOrg } from "@/lib/auth/dal";
 import { ALERT_KIND_LABEL, QUESTION_KIND_LABEL, type ConfigQuestion } from "@/lib/followup";
 import { createClient } from "@/lib/supabase/server";
 import { textareaClass } from "../../pacientes/patient-fields";
-import { saveQuestion, setQuestionActive } from "./actions";
+import { saveQuestion, setQuestionActive, setSurveySending } from "./actions";
 
 export const metadata: Metadata = { title: "Questionário pós-alta" };
 
@@ -20,13 +20,17 @@ export default async function SurveyConfigPage() {
   const ctx = await requireOrg("/configuracoes/pesquisa");
   const supabase = await createClient();
   const canEdit = ctx.activeOrg.roles.includes("medico") || ctx.activeOrg.roles.includes("admin");
-  const { data } = await supabase
+  const [{ data }, { data: sending }] = await Promise.all([
+    supabase
     .from("survey_questions")
     .select("id, kind, text, options, alert_options, alert_kind, required, active, position")
     .eq("organization_id", ctx.activeOrg.organization_id)
     .order("active", { ascending: false })
     .order("position")
-    .order("created_at");
+    .order("created_at"),
+    supabase.rpc("survey_sending_enabled", { p_org: ctx.activeOrg.organization_id }),
+  ]);
+  const enabled = sending === true;
   const questions = (data as ConfigQuestion[] | null) ?? [];
 
   return (
@@ -36,6 +40,31 @@ export default async function SurveyConfigPage() {
         title="Questionário pós-alta"
         description="As perguntas que a paciente recebe no dia seguinte à alta e os critérios que abrem um alerta para a equipe. Mudanças valem para as pesquisas enviadas daqui em diante."
       />
+      <section
+        aria-label="Envio do questionário"
+        className={enabled ? "grid gap-3 rounded-lg border border-primary/40 bg-card p-4" : "grid gap-3 rounded-lg border bg-card p-4"}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            {enabled ? <Send className="size-5 shrink-0 text-primary" aria-hidden /> : <SendHorizontal className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+            <div>
+              <p className="font-semibold">
+                Envio do questionário: <Badge variant={enabled ? "success" : "outline"}>{enabled ? "Ativado" : "Desativado"}</Badge>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {enabled
+                  ? "A pesquisa sai para a paciente no dia seguinte à alta registrada."
+                  : "Nenhuma pesquisa é enviada. A alta continua sendo registrada normalmente."}
+              </p>
+            </div>
+          </div>
+          {canEdit && (
+            <ActionForm action={setSurveySending} submitLabel={enabled ? "Desativar envio" : "Ativar envio"} variant={enabled ? "outline" : "default"} pendingLabel="Salvando…">
+              <input type="hidden" name="enabled" value={enabled ? "0" : "1"} />
+            </ActionForm>
+          )}
+        </div>
+      </section>
       <Alert>
         A pesquisa não é triagem diagnóstica nem canal de emergência. Os critérios de alerta precisam ser definidos e validados pela equipe médica; os que vêm
         prontos são sugestão inicial (PRD módulo 09).

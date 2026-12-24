@@ -43,3 +43,19 @@ export async function setQuestionActive(_: FormState, formData: FormData): Promi
   revalidatePath("/configuracoes/pesquisa");
   return { success: active ? "Pergunta reativada." : "Pergunta desativada." };
 }
+
+export async function setSurveySending(_: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requireOrg("/configuracoes/pesquisa");
+  const enabled = formData.get("enabled") === "1";
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_survey_sending", { p_org: ctx.activeOrg.organization_id, p_enabled: enabled });
+  if (error) return { error: friendlyError(error, DENIED) };
+  revalidatePath("/configuracoes/pesquisa");
+  revalidatePath("/acompanhamento");
+  revalidatePath("/cirurgias", "layout");
+  return {
+    success: enabled
+      ? "Envio ativado. A pesquisa sai no dia seguinte às altas registradas daqui em diante."
+      : "Envio desativado. Nenhuma pesquisa nova será enviada; as já agendadas foram canceladas.",
+  };
+}
