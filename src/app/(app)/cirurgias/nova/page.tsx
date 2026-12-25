@@ -79,7 +79,7 @@ export default async function NovaCirurgiaPage({ searchParams }: PageProps<"/cir
       <Link href="/agenda" className="text-sm text-muted-foreground hover:underline">← Agenda</Link>
       <PageHeader
         title="Nova cirurgia"
-        description="Quatro etapas curtas. Cada uma já fica salva como rascunho; a cirurgia só entra na agenda quando você confirmar na revisão."
+        description="Cinco etapas curtas. Cada uma já fica salva como rascunho; a cirurgia só entra na agenda quando você confirmar na revisão."
       />
       <ol className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
         {STEPS.map((s, i) => (

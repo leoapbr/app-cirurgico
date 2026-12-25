@@ -9,6 +9,7 @@ import { requireOrg } from "@/lib/auth/dal";
 import { canManageProfessionals } from "@/lib/auth/permissions";
 import { TEAM_ROLE_LABEL, councilLabel, type Professional, type Specialty } from "@/lib/professionals";
 import { createClient } from "@/lib/supabase/server";
+import { STATUS_LABEL, formatDateTimeSP, type SurgeryStatus } from "@/lib/surgeries";
 import { formatDateTime } from "@/lib/utils";
 import {
   extendProfessionalInvitation,
@@ -58,6 +59,23 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
   if (!prof) notFound();
 
   const canManage = await canManageProfessionals(ctx, supabase);
+
+  // Cirurgias em que o profissional está na equipe. O RLS só devolve as que a pessoa logada pode ver.
+  const { data: teamRows } = await supabase
+    .from("surgery_team")
+    .select("id, role, surgeries!inner(id, code, status, scheduled_start)")
+    .eq("professional_id", prof.id)
+    .eq("organization_id", ctx.activeOrg.organization_id)
+    .is("closed_at", null)
+    .limit(50);
+  type TeamRow = {
+    id: string;
+    role: keyof typeof TEAM_ROLE_LABEL;
+    surgeries: { id: string; code: string; status: SurgeryStatus; scheduled_start: string | null };
+  };
+  const surgeries = ((teamRows ?? []) as unknown as TeamRow[]).sort((a, b) =>
+    (b.surgeries.scheduled_start ?? "").localeCompare(a.surgeries.scheduled_start ?? ""),
+  );
   const [{ data: specRows }, { data: catalog }, invitations] = await Promise.all([
     supabase.from("professional_specialties").select("specialty_id").eq("professional_id", prof.id),
     supabase.from("specialties").select("id, name, kind").order("name"),
@@ -223,8 +241,27 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
           <Card>
             <CardHeader>
               <CardTitle>Cirurgias aqui</CardTitle>
-              <CardDescription>As cirurgias deste profissional nesta organização aparecem a partir da fatia D.</CardDescription>
+              <CardDescription>Cirurgias desta organização com este profissional na equipe que você pode ver.</CardDescription>
             </CardHeader>
+            <CardContent>
+              {surgeries.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhuma cirurgia para mostrar.</p>
+              ) : (
+                <ul className="grid gap-2 text-sm">
+                  {surgeries.map((t) => (
+                    <li key={t.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                      <Link href={`/cirurgias/${t.surgeries.id}`} className="font-semibold text-primary hover:underline">
+                        {t.surgeries.code}
+                      </Link>
+                      <span className="text-muted-foreground">
+                        {t.surgeries.scheduled_start ? formatDateTimeSP(t.surgeries.scheduled_start) : "Data a definir"} ·{" "}
+                        {TEAM_ROLE_LABEL[t.role]} · {STATUS_LABEL[t.surgeries.status]}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
           </Card>
         </div>
       </div>

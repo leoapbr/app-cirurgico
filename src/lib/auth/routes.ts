@@ -9,10 +9,21 @@ export function isPublicPath(pathname: string) {
 
 /**
  * Só aceita redirecionar para caminhos internos (evita open redirect via ?next=).
+ * Recusa qualquer caractere de controle ou espaço: o navegador descarta TAB e
+ * quebras de linha ao ler a URL, então "/\t/site.com" viraria "//site.com".
+ * Por fim, interpreta a URL e confere que ela continua na mesma origem.
  */
 export function safeNext(next: unknown, fallback = "/") {
-  if (typeof next !== "string") return fallback;
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
-  if (/[\r\n]/.test(next)) return fallback;
-  return next;
+  if (typeof next !== "string" || next.length > 2048) return fallback;
+  if (!next.startsWith("/") || next.startsWith("//")) return fallback;
+  if (/[\u0000-\u0020\u007f\\]/.test(next)) return fallback;
+  const base = "http://interno.invalid";
+  let url: URL;
+  try {
+    url = new URL(next, base);
+  } catch {
+    return fallback;
+  }
+  if (url.origin !== base) return fallback;
+  return `${url.pathname}${url.search}${url.hash}`;
 }
